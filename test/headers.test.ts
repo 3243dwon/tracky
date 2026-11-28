@@ -40,4 +40,12 @@ describe("security headers", () => {
     expect(full).toContain("default-src 'self'");
     expect(full).not.toMatch(/(^|\s)(https?:|\*)(\s|;|$)/);
   });
+
+  it("let Turnstile load and draw, so enforcing the policy can't switch off AI coaching", async () => {
+    const policy = (await headersFor("/:path*")).get("Content-Security-Policy-Report-Only") ?? "";
+    const directive = (name: string) =>
+      policy.split(";").map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) ?? "";
+    expect(directive("script-src")).toContain("https://challenges.cloudflare.com");
+    expect(directive("frame-src")).toContain("https://challenges.cloudflare.com");
+  });
 });

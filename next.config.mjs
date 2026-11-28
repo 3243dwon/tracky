@@ -9,20 +9,22 @@
 // Cloud Storage, and a wrong guess there would break the one thing the app does. Once
 // consoles stay clean on real phones, rename the header to enforce it.
 // 'unsafe-inline' is for Next's inline page-data scripts and React's style attributes;
-// 'wasm-unsafe-eval' lets MediaPipe compile its WASM.
+// 'wasm-unsafe-eval' lets MediaPipe compile its WASM. challenges.cloudflare.com is
+// Turnstile, the bot check AI coaching asks for before it spends anything
+// (lib/coach-ticket.client.ts): its script loads from there and draws in a frame from there.
 
 const enforced = ["frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'"].join("; ");
 
 const reportOnly = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com",
   "worker-src 'self' blob:",
-  "frame-src 'none'",
+  "frame-src https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
