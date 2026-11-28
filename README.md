@@ -52,12 +52,13 @@ Your video, images and pose landmarks never leave the device, and the Swing
 Library stores only derived numbers and stills locally. The one exception is
 opt-in: if you turn on AI coaching and tap "Get AI coaching", the
 measured-numbers payload (never video, image or landmarks) is sent to this
-app's `/api/coach` route, which forwards it to Claude. Without that, nothing
-is uploaded.
+app's `/api/coach` route, which forwards it to Claude. Before that, the page loads
+Cloudflare Turnstile to check the request comes from a person; Turnstile is never
+loaded for a player who has not asked for coaching. Without that, nothing is uploaded.
 
 ## Stack
 - **Next.js 15** (App Router, TypeScript) + React 19 — deploys to Vercel; the
-  only server code is `app/api/coach/route.ts`
+  only server code is AI coaching (`app/api/coach/`) and the entitlement read
 - **@mediapipe/tasks-vision** Pose Landmarker (WASM + model from CDN; GPU delegate
   with a timeout fallback to CPU, because GPU init can hang on some iOS GPUs)
 - **@anthropic-ai/sdk** — AI coaching only; GSAP + Lenis for the landing scroll
@@ -74,8 +75,28 @@ npm test           # vitest
 npm run typecheck
 npm run lint
 ```
-AI coaching needs `ANTHROPIC_API_KEY` in the environment; without it the route
-answers 503 and the rest of the app is unaffected.
+AI coaching is off unless the server holds all of its settings (see
+`.env.example`); without them the coaching routes answer 401 or 503 and the rest
+of the app is unaffected.
+
+## AI coaching: what must exist outside the code
+`/api/coach` spends money on every call and this repo is public, so the route
+checks a Turnstile-earned ticket and counts every call in Redis before it calls
+Claude (the reasons are in `lib/coach-guard.server.ts`). Every check fails
+closed: a deployment missing any of these cannot spend at all.
+
+| Setting | Where it comes from |
+| --- | --- |
+| Monthly spend limit on the Anthropic workspace that owns the key | Anthropic Console, that workspace's Limits settings. **The ceiling if every other gate fails; set it before the key goes live.** |
+| `ANTHROPIC_API_KEY` | Anthropic Console, a key in that limited workspace |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare → Turnstile → add a widget (mode: Managed) for the production and preview hostnames |
+| `COACH_TICKET_SECRET` | `openssl rand -base64 48`; 32 characters at least |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Vercel → Storage → Upstash for Redis, connected to this project (injects both) |
+
+Limits are constants in `lib/coach-guard.server.ts`: 5 calls per ticket (a ticket
+lasts 10 minutes), 20 per IP per hour (an IPv6 /64 counts as one IP), and 400 per
+day across everyone. For local work, Cloudflare publishes always-pass Turnstile
+test keys; never put them in a hosted environment.
 
 ## Deploy
 ```bash

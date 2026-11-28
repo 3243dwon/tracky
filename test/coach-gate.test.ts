@@ -18,6 +18,7 @@ vi.mock("@/lib/entitlement.server", () => ({
 }));
 
 const { POST } = await import("@/app/api/coach/route");
+const { issueTicket } = await import("@/lib/coach-guard.server");
 
 const HOST = "tracky816.vercel.app";
 
@@ -25,6 +26,7 @@ beforeAll(() => {
   // As in coach-route.test.ts: with no key, 503 means "cleared every gate" and costs
   // nothing to prove.
   delete process.env.ANTHROPIC_API_KEY;
+  process.env.COACH_TICKET_SECRET = "test-secret-that-is-at-least-32-characters-long";
 });
 
 beforeEach(() => {
@@ -38,6 +40,8 @@ function post(body: unknown): Request {
       "content-type": "application/json",
       origin: `https://${HOST}`,
       "x-forwarded-host": HOST,
+      // The ticket gate runs before this one; a real ticket keeps it out of the way.
+      "x-coach-ticket": issueTicket()!.ticket,
     },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });

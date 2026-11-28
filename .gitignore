@@ -13,3 +13,6 @@ next-env.d.ts
 
 # stray tooling logs
 *.log
+
+# agent worktrees
+.claude/worktrees/

@@ -4,7 +4,7 @@
 // then nothing runs until they tap "Get AI coaching". What leaves the device is only
 // the measured-numbers payload (buildCoachPayload) — never the video, image, or
 // landmarks — so Tracky's "nothing uploads" promise holds until the user chooses this.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Analysis, Fault } from "@/lib/analysis";
 import type { MetricRead } from "@/lib/grade";
 import type { Club } from "@/lib/pace";
@@ -13,6 +13,7 @@ import type { Outcome } from "@/lib/outcome";
 import { buildCoachPayload } from "@/lib/coach";
 import { useCan } from "@/lib/entitlement.client";
 import { requiredTier } from "@/lib/entitlement";
+import { CoachNotConfigured, coachTicket, dropCoachTicket } from "@/lib/coach-ticket.client";
 
 const OPT_IN_KEY = "tracky-ai-coach";
 
@@ -33,6 +34,8 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
   const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Where Cloudflare's check draws itself on the rare occasion it needs a click.
+  const challengeRef = useRef<HTMLDivElement>(null);
 
   // Read the persisted opt-in after mount (avoids SSR/client mismatch).
   useEffect(() => {
@@ -58,11 +61,21 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
     setText("");
     try {
       const payload = buildCoachPayload(analysis, mread, faults, club, hand, outcome);
-      const res = await fetch("/api/coach", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const send = async () =>
+        fetch("/api/coach", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-coach-ticket": await coachTicket(challengeRef.current!),
+          },
+          body: JSON.stringify(payload),
+        });
+      let res = await send();
+      if (res.status === 401) {
+        // The ticket expired or ran out of uses: earn one fresh one, once.
+        dropCoachTicket();
+        res = await send();
+      }
       if (!res.ok || !res.body) {
         setError(
           res.status === 402
@@ -71,7 +84,9 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
               `AI coaching needs ${requiredTier("coach")}. · AI 教练需要升级后使用。`
             : res.status === 503
               ? "AI coaching isn't set up on this server yet. · 服务器尚未启用 AI 教练。"
-              : "Couldn't reach AI coaching right now. · 暂时无法连接 AI 教练。",
+              : res.status === 429
+                ? "That's a lot of coaching for one hour. Try again later. · 请求过于频繁，请稍后再试。"
+                : "Couldn't reach AI coaching right now. · 暂时无法连接 AI 教练。",
         );
         return;
       }
@@ -82,8 +97,12 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
         if (done) break;
         setText((t) => t + decoder.decode(value, { stream: true }));
       }
-    } catch {
-      setError("Couldn't reach AI coaching right now. · 暂时无法连接 AI 教练。");
+    } catch (e) {
+      setError(
+        e instanceof CoachNotConfigured
+          ? "AI coaching isn't set up on this server yet. · 服务器尚未启用 AI 教练。"
+          : "Couldn't reach AI coaching right now. · 暂时无法连接 AI 教练。",
+      );
     } finally {
       setLoading(false);
     }
@@ -119,11 +138,11 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
           <p className="note" style={{ marginTop: 0 }}>
             Optional. Turns the numbers on this page into one coaching read, written by Claude
             Fable 5. Only the <b>measured numbers</b> are sent — never your video, image, or
-            body-tracking. It still can&apos;t see your clubface or ball; it only relates what you
-            reported to what we measured.
+            body-tracking. Coaching requests first pass a Cloudflare bot check. It still can&apos;t
+            see your clubface or ball; it only relates what you reported to what we measured.
             <br />
             可选。把这一页的数据交给 Claude Fable 5，生成一段连贯的教练解读。只发送
-            <b>测量出的数字</b>——不会发送你的视频、画面或身体追踪。它同样看不到你的杆面或球，
+            <b>测量出的数字</b>——不会发送你的视频、画面或身体追踪。请求前会先经过 Cloudflare 的机器人验证。它同样看不到你的杆面或球，
             只会把你的反馈和我们的测量关联起来。
           </p>
           <button type="button" className="coachbtn" onClick={optIn}>
@@ -147,6 +166,7 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
               {error}
             </p>
           )}
+          <div ref={challengeRef} />
           <button type="button" className="coachbtn" onClick={getCoaching} disabled={loading}>
             {loading
               ? "Coaching… · 生成中…"

@@ -10,41 +10,34 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { COACH_SYSTEM, coachUserPrompt, sanitizeCoachPayload } from "@/lib/coach";
 import { requireFeature } from "@/lib/entitlement.server";
+import { clientIp, takeCoachSlot, verifyTicket } from "@/lib/coach-guard.server";
 
 export const runtime = "nodejs";
 export const maxDuration = 60; // Fable 5 turns can run long; give Vercel headroom.
 
 // ————— abuse controls —————
 //
-// Every call to this route spends real money on the org's Anthropic key, and the app
-// is embedded in a public portfolio — so this is a metered endpoint on the open
-// internet, advertised. Three cheap gates sit in front of the model:
+// Every call to this route spends real money on the org's Anthropic key, the app is
+// embedded in a public portfolio, and this repo is public, so every check below is
+// readable by whoever wants to get past it. They run cheapest-first, and nothing
+// reaches the model until all of them pass:
 //
-//   1. Same-origin only. Browsers attach Origin to every POST, so requiring it to
-//      match the host the request arrived on admits the app everywhere it legitimately
-//      runs — production, preview deploys, a custom domain later, localhost — without
-//      hardcoding any of them, while turning away a bare `curl`, which sends no Origin
-//      at all. A forged header defeats it; that is fine. This is the gate that stops
-//      drive-by scripted abuse, and it costs nothing.
-//   2. A body cap enforced BEFORE JSON.parse, so an oversized payload is never parsed,
-//      let alone allowed to inflate the input token bill.
-//   3. sanitizeCoachPayload(), which rebuilds the body from known keys only so nothing
-//      a stranger invented can reach the prompt.
+//   1. Same-origin. Turns away other sites' pages in a browser. curl can forge Origin,
+//      so this is a filter for noise, not a defence; 2 and 5 are the defences.
+//   2. A coaching ticket (401 without one). The page earns it by passing a Cloudflare
+//      Turnstile challenge that the server verifies (app/api/coach/ticket); it is an
+//      HMAC only this server can mint, and it expires. See lib/coach-guard.server.ts.
+//   3. requireFeature(req, "coach"), the entitlement seam (lib/entitlement.ts). Today
+//      it admits everyone, so it is a seam, not a paywall.
+//   4. A body cap enforced BEFORE JSON.parse, then sanitizeCoachPayload(), which
+//      rebuilds the body from known keys only so nothing a stranger invented reaches
+//      the prompt.
+//   5. The limiter (429), last because it is the one that costs a network call: uses
+//      per ticket, calls per IP per hour, and calls per day across everyone. It fails
+//      closed, so a deployment without Redis cannot spend at all.
 //
-// Those three ask "is this our app, and is this a swing". A fourth gate now asks the
-// separate question of "is this caller entitled to the feature at all":
-//
-//   4. requireFeature(req, "coach") — the server-side half of lib/entitlement.ts. It
-//      runs BEFORE the body is even read, because an unentitled caller should not get
-//      this route to spend work parsing, judging, or reporting on their payload. Today
-//      it admits everyone (coaching is free, unchanged), so this is a seam, not a
-//      paywall — but it is the seam that makes coaching paid a one-word edit in
-//      lib/entitlement.ts instead of a change to this file.
-//
-// What is deliberately NOT here: the ceiling on a determined attacker who forges an
-// Origin. That is a spend limit on the Anthropic account plus a platform rate limit on
-// this path — both configuration, not code, and neither one something this file can
-// assert. Treat those as required, not optional.
+// Above all of it, outside this repo, sits the monthly spend limit on the Anthropic
+// workspace that owns ANTHROPIC_API_KEY. That is the ceiling if every gate here fails.
 const MAX_BODY_CHARS = 16 * 1024;
 
 function sameOrigin(req: Request): boolean {
@@ -64,6 +57,15 @@ export async function POST(req: Request) {
   // deployment is configured.
   if (!sameOrigin(req)) {
     return new Response("Forbidden.", { status: 403 });
+  }
+
+  // A forged Origin gets this far; it does not get past here without a ticket.
+  const nonce = verifyTicket(req.headers.get("x-coach-ticket"));
+  if (!nonce) {
+    return new Response("Ticket required.", {
+      status: 401,
+      headers: { "cache-control": "no-store" },
+    });
   }
 
   // "Where from" is settled; now "who". Before any body work — an unentitled caller
@@ -91,6 +93,21 @@ export async function POST(req: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return new Response("AI coaching isn't configured on this server.", { status: 503 });
+  }
+
+  // Counted only once the request is one that would actually be sent to the model.
+  const slot = await takeCoachSlot(nonce, clientIp(req));
+  if (slot === "ticket-spent") {
+    return new Response("Ticket used up.", { status: 401, headers: { "cache-control": "no-store" } });
+  }
+  if (slot === "limited") {
+    return new Response("Too many coaching requests. Try again later.", {
+      status: 429,
+      headers: { "cache-control": "no-store", "retry-after": "600" },
+    });
+  }
+  if (slot === "unavailable") {
+    return new Response("AI coaching isn't available right now.", { status: 503 });
   }
 
   const client = new Anthropic({ apiKey });

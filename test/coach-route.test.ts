@@ -8,9 +8,11 @@
 // The key is the trick that makes this free to run: with ANTHROPIC_API_KEY unset, a
 // request that clears every gate lands on the 503 "not configured" branch instead of
 // the model. So 503 here means "all gates passed" — it is the success case, and no
-// token is ever spent proving it.
+// token is ever spent proving it. (The limiter sits after the key check, so it is not
+// reached either; test/coach-abuse.test.ts covers the ticket and the limiter.)
 import { describe, it, expect, beforeAll } from "vitest";
 import { POST } from "@/app/api/coach/route";
+import { issueTicket } from "@/lib/coach-guard.server";
 import type { CoachPayload } from "@/lib/coach";
 
 const HOST = "tracky816.vercel.app";
@@ -18,7 +20,11 @@ const HOST = "tracky816.vercel.app";
 beforeAll(() => {
   // Make the "cleared every gate" signal unambiguous even on a machine that has one.
   delete process.env.ANTHROPIC_API_KEY;
+  process.env.COACH_TICKET_SECRET = "test-secret-that-is-at-least-32-characters-long";
 });
+
+// Every request that is meant to clear the gates carries a ticket, as the real page does.
+const ticket = () => ({ "x-coach-ticket": issueTicket()!.ticket });
 
 // A minimal payload that satisfies every field sanitizeCoachPayload() requires.
 const valid = (): CoachPayload => ({
@@ -60,6 +66,7 @@ function post(body: unknown, headers: Record<string, string> = {}): Request {
 const fromApp = (extra: Record<string, string> = {}) => ({
   origin: `https://${HOST}`,
   "x-forwarded-host": HOST,
+  ...ticket(),
   ...extra,
 });
 
@@ -89,7 +96,7 @@ describe("/api/coach — origin gate", () => {
   it("admits any host it is actually served from, so previews keep working", async () => {
     const preview = "tracky-git-feat-teacher-coaching.vercel.app";
     const res = await POST(
-      post(valid(), { origin: `https://${preview}`, "x-forwarded-host": preview }),
+      post(valid(), { origin: `https://${preview}`, "x-forwarded-host": preview, ...ticket() }),
     );
     expect(res.status).toBe(503);
   });
