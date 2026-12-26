@@ -6,7 +6,7 @@ import { PHASES } from "@/lib/analysis";
 import type { SavedMeta, Still } from "@/lib/library";
 import { bhToMph } from "@/lib/units";
 import { useLang } from "./Lang";
-import { BigLine, PHASE_NAME } from "./Sky";
+import { BigLine, PHASE_NAME } from "./BigLine";
 
 // Side-by-side compare of two SAVED swings — phase-locked stills + an A|B|Δ
 // table. Honest by construction: rows that two clips can't fairly compare
@@ -53,7 +53,7 @@ export default function ComparePanel({ a, b, onClose, nav }: { a: Side; b: Side;
     .map((r) => {
       const va = r.get(a);
       const vb = r.get(b);
-      if (Number.isNaN(va) || Number.isNaN(vb)) return null;
+      if (!Number.isFinite(va) || !Number.isFinite(vb)) return null;
       return { ...r, va, vb, delta: vb - va };
     })
     .filter(Boolean) as (Row & { va: number; vb: number; delta: number })[];
@@ -76,9 +76,9 @@ export default function ComparePanel({ a, b, onClose, nav }: { a: Side; b: Side;
 
   return (
     <>
-      <div className="sky short">
+      <div className="head">
         {nav}
-        <div className="finding" style={{ paddingTop: 16 }}>
+        <div className="finding">
           <BigLine
             text={
               top

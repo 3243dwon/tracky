@@ -28,16 +28,17 @@ import {
   type SavedPayload,
   type Still,
 } from "@/lib/library";
-import { demoAnalyses } from "@/lib/demo";
+import { demoAnalyses, demoBody } from "@/lib/demo";
 import { drawPose, drawGeometry } from "@/lib/draw";
 import { BiError, toBi, type Bi } from "@/lib/lang";
 import type { SwingResult } from "@/lib/swing";
+import { refreshWords } from "@/lib/verdict";
 import ComparePanel from "@/components/ComparePanel";
-import Landing from "@/components/Landing";
+import Home from "@/components/Home";
 import { useLang } from "@/components/Lang";
 import Library from "@/components/Library";
 import Results from "@/components/Results";
-import { BigLine, Horizon, Sea } from "@/components/Sky";
+import { BigLine } from "@/components/BigLine";
 
 type Stage = "idle" | "model" | "scanning" | "processing" | "done" | "error";
 
@@ -47,9 +48,6 @@ type CompareData = {
 };
 
 const fmtT = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
-// Shown on the opening screen until there is a real swing to draw.
-const SAMPLE = demoAnalyses()[0];
 
 export default function Page() {
   const { t, bi, lang, setLang } = useLang();
@@ -113,16 +111,16 @@ export default function Page() {
 
   function loadDemo() {
     setSwings(
-      demoAnalyses().map((analysis) => {
-        const { t: times, v } = analysis.speed!;
+      demoAnalyses().map((analysis, i) => {
+        const { frames, width, height, club } = demoBody(i);
         return {
           id: crypto.randomUUID(),
           src: "",
           fileName: "sample",
           win: { start: 0, end: 3.2 },
-          extraction: { frames: new Array(v.length).fill(null), times, fps: analysis.fps, width: 360, height: 640, scrubs: [], motion: null },
+          extraction: { frames, times: analysis.speed!.t, fps: analysis.fps, width, height, scrubs: [], motion: null },
           analysis,
-          club: null,
+          club,
           stills: [],
           demo: true,
         };
@@ -148,7 +146,10 @@ export default function Page() {
       setStage("model");
       setPct(0);
       setBusy({ en: "Fetching the body-tracking model. First time only.", zh: "正在下载姿态模型，仅首次需要。" });
-      if (!landmarkerRef.current) landmarkerRef.current = await createLandmarker(setPct, (en) => setBusy({ en, zh: "正在启动姿态引擎…" }));
+      if (!landmarkerRef.current) landmarkerRef.current = await createLandmarker(setPct, (en) => {
+        setPct(0);
+        setBusy({ en, zh: "正在启动姿态引擎…" });
+      });
       const lm = landmarkerRef.current;
 
       const video = procRef.current!;
@@ -394,7 +395,7 @@ export default function Page() {
       fileName: m.fileName,
       win: m.win,
       extraction,
-      analysis: p.analysis,
+      analysis: refreshWords(p.analysis),
       club: p.club,
       stills: p.stills,
       saved: true,
@@ -443,10 +444,9 @@ export default function Page() {
         }}
       >
         <svg viewBox="0 0 64 64" aria-hidden="true">
-          <path d="M0 0H64V64H0Z" fill="#5766a4" />
-          <path d="M0 46H64V64H0Z" fill="#d0d6ec" />
-          <path d="M42 46C20 44 10 28 20 16C27 8 40 9 47 18" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="42" cy="46" r="6" fill="#f6ab7d" />
+          <path d="M0 0H64V64H0Z" fill="#111" />
+          <path d="M42 46C20 44 10 28 20 16C27 8 40 9 47 18" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="42" cy="46" r="7" fill="#ff4b1f" />
         </svg>
         Track·Y
       </button>
@@ -503,60 +503,39 @@ export default function Page() {
       )}
       {overlay === "compare" && compare && <ComparePanel nav={nav} a={compare.a} b={compare.b} onClose={() => setOverlay("library")} />}
 
-      {!inLibrary && (stage === "idle" || stage === "error") && (
-        <>
-          <div className="sky">
-            {nav}
-            <div className="finding">
-              <BigLine
-                text={error && stage === "error" ? t("Couldn’t read that one.", "这段没读出来。") : t("Film a swing. See what it did.", "拍一杆，看清它。")}
-              />
-              <p className="lead" role={stage === "error" ? "alert" : undefined}>
-                {error && stage === "error"
-                  ? bi(error)
-                  : t(
-                      "Tempo, hand speed and swing path from a phone clip. The video never leaves your device.",
-                      "用手机拍一段，读出节奏、手速和挥杆轨迹。视频不会离开你的设备。"
-                    )}
-              </p>
-              <div className="row">
-                <button className="btn" onClick={pick}>
-                  {t("Choose a video", "选择视频")}
-                </button>
-                <button className="btn quiet" onClick={loadDemo}>
-                  {t("See a sample", "看个示例")}
-                </button>
-              </div>
+      {!inLibrary && stage === "idle" && (
+        <Home key={savedTick} nav={nav} onPick={pick} onSample={loadDemo} onOpen={handleReopen} onLibrary={() => setOverlay("library")} />
+      )}
+
+      {!inLibrary && stage === "error" && (
+        <div className="head">
+          {nav}
+          <div className="finding">
+            <BigLine text={t("Couldn’t read that one.", "这段没读出来。")} />
+            <p className="lead" role="alert">
+              {error && bi(error)}
+            </p>
+            <div className="row">
+              <button className="btn" onClick={pick}>
+                {t("Choose another video", "换一段视频")}
+              </button>
             </div>
-            <Horizon analysis={SAMPLE} />
           </div>
-          <Sea
-            analysis={SAMPLE}
-            note={t("A sample swing. The bars are hand speed, the sun is impact. Yours draws its own.", "示例挥杆。竖条是手部速度，太阳是触球。你的挥杆会画出自己的地平线。")}
-          />
-          <Landing onPick={pick} />
-        </>
+        </div>
       )}
 
       {!inLibrary && reading && (
-        <>
-          <div className="sky">
-            {nav}
-            <div className="finding" role="status">
-              <p className="big">{pct > 0 ? `${pct}%` : t("Reading.", "分析中。")}</p>
-              <p className="lead">{bi(busy)}</p>
-            </div>
-            <div className="horizonwrap">
-              <div className="progress">
-                <div className="glow" style={{ left: `${pct}%` }} />
-                <div className="sun" style={{ left: `${pct}%` }} />
-              </div>
-            </div>
+        <div className="head">
+          {nav}
+          <div className="finding" role="status">
+            <p className="big">{pct > 0 ? `${pct}%` : t("Reading.", "分析中。")}</p>
+            <p className="lead">{bi(busy)}</p>
           </div>
-          <div className="sea">
-            <p className="note">{t("It all happens on this device. Keep the page open.", "全部在这台设备上完成，请不要关闭页面。")}</p>
+          <div className="progress">
+            <i style={{ width: `${pct}%` }} />
           </div>
-        </>
+          <p className="note">{t("Keep this page open.", "请不要关闭页面。")}</p>
+        </div>
       )}
 
       {!inLibrary && stage === "done" && cur && (

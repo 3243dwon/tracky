@@ -41,7 +41,7 @@ export default function ClubCard({
   }, [club, phases, impactUrl, width, height]);
 
   const weak = club.coveragePct < 45 || club.quality < 0.4;
-  const loopKnown = !Number.isNaN(club.loopPct);
+  const loopKnown = Number.isFinite(club.loopPct);
   const overTop = loopKnown && club.loopPct > 0;
 
   return (
@@ -75,7 +75,7 @@ export default function ClubCard({
           )}
           <p className="note">
             {t("A relative read. One camera can't give club speed or face angle.", "仅为相对读数。单摄像头给不了杆头速度或杆面角度。")}
-            {!Number.isNaN(club.peakSpeedPct) &&
+            {Number.isFinite(club.peakSpeedPct) &&
               t(
                 ` The clubhead peaks at ${club.peakSpeedPct.toFixed(0)}% of body height per frame near impact.`,
                 `触球附近杆头峰值为每帧 ${club.peakSpeedPct.toFixed(0)}% 身高。`

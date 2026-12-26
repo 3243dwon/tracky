@@ -1,13 +1,13 @@
 import type { LM } from "./analysis";
 import { L_SH, R_SH, L_HIP, R_HIP } from "./analysis";
 
-// What gets drawn over someone's video. White carries the body and the path, warm marks the
+// What gets drawn over someone's video. White carries the body and the path, orange marks the
 // live point and the downswing, and every line sits on a dark casing so it reads on grass,
 // sky or a white wall alike.
 const WHITE = "rgba(255,255,255,0.95)";
-const SKY = "#d0d6ec";
-const SUN = "#f6ab7d";
-const CASING = "rgba(13,17,38,0.55)";
+const PALE = "#dfe3e6";
+const MARK = "#ff4b1f";
+const CASING = "rgba(17,17,17,0.55)";
 
 function cased(ctx: CanvasRenderingContext2D, color: string, width: number, trace: () => void, dash: number[] = []) {
   ctx.beginPath();
@@ -56,7 +56,7 @@ export function drawPose(ctx: CanvasRenderingContext2D, lm: LM[], w: number, h: 
 }
 
 // Hand-path tracer: mid-wrist trail up to the current frame. Older segments fade, and the
-// hands themselves are the one warm point.
+// hands themselves are the one orange point.
 export function drawTrail(
   ctx: CanvasRenderingContext2D,
   pts: ([number, number] | null)[],
@@ -82,10 +82,10 @@ export function drawTrail(
     ctx.stroke();
   }
   const tip = pts[last];
-  if (tip) dot(ctx, tip[0] * w, tip[1] * h, unit * 2.4, SUN);
+  if (tip) dot(ctx, tip[0] * w, tip[1] * h, unit * 2.4, MARK);
 }
 
-// Clubhead arc: backswing dashed white, downswing solid warm, so an over-the-top loop (the
+// Clubhead arc: backswing dashed white, downswing solid orange, so an over-the-top loop (the
 // downswing coming down outside the backswing) shows by line style as well as colour.
 export function drawClubArc(
   ctx: CanvasRenderingContext2D,
@@ -110,15 +110,15 @@ export function drawClubArc(
     }
   };
   cased(ctx, WHITE, unit, seg(address, top), [unit * 3, unit * 3]);
-  cased(ctx, SUN, unit * 1.4, seg(top, impact));
+  cased(ctx, MARK, unit * 1.4, seg(top, impact));
 }
 
 type Ln = { x1: number; y1: number; x2: number; y2: number };
 type P2 = { x: number; y: number };
 
 // Swing-plane reference lines: the IDEAL plane (dashed white, anchored at the ball) and
-// your ACTUAL shaft at the top extended through the butt (solid pale blue, where 杆尾
-// points). The warm dot is the ball the butt should point back at.
+// your ACTUAL shaft at the top extended through the butt (solid pale grey, where 杆尾
+// points). The orange dot is the ball the butt should point back at.
 export function drawPlaneLines(
   ctx: CanvasRenderingContext2D,
   ideal: Ln,
@@ -135,8 +135,8 @@ export function drawPlaneLines(
   ctx.save();
   ctx.lineCap = "round";
   cased(ctx, WHITE, unit, line(ideal), [unit * 4, unit * 4]);
-  cased(ctx, SKY, unit * 2, line(topShaft));
-  dot(ctx, ball.x * w, ball.y * h, unit * 2.4, SUN);
+  cased(ctx, PALE, unit * 2, line(topShaft));
+  dot(ctx, ball.x * w, ball.y * h, unit * 2.4, MARK);
   ctx.restore();
 }
 
@@ -145,7 +145,7 @@ export function drawGeometry(ctx: CanvasRenderingContext2D, lm: LM[], w: number,
   const unit = Math.max(2, w / 150);
   const mid = (a: number, b: number): [number, number] => [((lm[a].x + lm[b].x) / 2) * w, ((lm[a].y + lm[b].y) / 2) * h];
   ctx.lineCap = "round";
-  cased(ctx, SKY, unit, () => {
+  cased(ctx, PALE, unit, () => {
     ctx.moveTo(...mid(L_HIP, R_HIP));
     ctx.lineTo(...mid(L_SH, R_SH));
     for (const [i, j] of [[L_SH, R_SH], [L_HIP, R_HIP]] as [number, number][]) {

@@ -46,7 +46,7 @@ export default function ConsistencyCard({
   const table = rows
     .map((r) => {
       const vals = analyses.map((a) => r.get(a));
-      if (vals.some((v) => Number.isNaN(v))) return null;
+      if (vals.some((v) => !Number.isFinite(v))) return null;
       const m = mean(vals);
       const s = sd(vals);
       const cv = Math.abs(m) > 0.15 ? s / Math.abs(m) : 0;

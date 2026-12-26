@@ -7,8 +7,8 @@ import { useWidth } from "./useWidth";
 
 // Three traces told apart by line style as well as tone, in the order the body should fire.
 const STYLE: Record<string, { stroke: string; dash?: string; width: number }> = {
-  pelvis: { stroke: "var(--high-sky)", dash: "1 6", width: 3 },
-  torso: { stroke: "var(--high-sky)", dash: "10 6", width: 2.5 },
+  pelvis: { stroke: "#6b7177", dash: "1 6", width: 3 },
+  torso: { stroke: "#6b7177", dash: "10 6", width: 2.5 },
   hands: { stroke: "var(--ink)", width: 3 },
 };
 const NAME: Record<string, { en: string; zh: string }> = {

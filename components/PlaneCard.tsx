@@ -8,7 +8,7 @@ import { drawPlaneLines } from "@/lib/draw";
 import { useLang } from "./Lang";
 
 // Draws the ideal plane line (dashed white) + your actual shaft at the top
-// (pale blue, extended through the butt) over the top-of-backswing still, and reads
+// (pale grey, extended through the butt) over the top-of-backswing still, and reads
 // where 杆尾 points vs the ball. Down-the-line only (the caller gates on view).
 
 const VERDICT: Record<PlaneVerdict, { en: string; zh: string } | null> = {
@@ -69,7 +69,7 @@ export default function PlaneCard({
         <>
           <div className="key">
             <span><i className="dash" /> {t("Ideal plane", "理想平面")}</span>
-            <span><i className="sky" /> {t("Your shaft at the top", "你顶点时的杆身")}</span>
+            <span><i className="pale" /> {t("Your shaft at the top", "你顶点时的杆身")}</span>
           </div>
           {v && (
             <h3 style={{ marginTop: 20 }}>
@@ -80,8 +80,8 @@ export default function PlaneCard({
           )}
           <p className="note">
             {t(
-              "On plane, the butt of the club points back at the ball, the warm dot. This is a relative read of the shaft. One camera can't see the clubface.",
-              "在平面上时，杆尾应指回球，也就是暖色的点。这是杆身线的相对读数，单摄像头看不到杆面。"
+              "On plane, the butt of the club points back at the ball, the orange dot. This is a relative read of the shaft. One camera can't see the clubface.",
+              "在平面上时，杆尾应指回球，也就是橙色的点。这是杆身线的相对读数，单摄像头看不到杆面。"
             )}
           </p>
         </>

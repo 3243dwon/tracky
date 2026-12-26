@@ -99,7 +99,7 @@ export default function SpeedChart({
           </text>
           {marker(analysis.times.top, t("Top", "顶点"), "end")}
           {marker(analysis.times.impact, t("Impact", "触球"), "start")}
-          <path d={area} fill="rgba(255,255,255,0.4)" />
+          <path d={area} fill="var(--wash)" />
           <path
             d={line}
             className="trace"

@@ -38,7 +38,7 @@ export default function PaceCard({ analysis, heightCm, club }: { analysis: Analy
   return (
     <>
       <div className="figs three">
-        <Fig k={t("Tempo", "节奏")} v={Number.isNaN(r.tempo) ? "–" : r.tempo.toFixed(1)} unit={t("to 1", "比 1")} grade={word(PACE[r.pace])} />
+        <Fig k={t("Tempo", "节奏")} v={!Number.isFinite(r.tempo) ? "–" : r.tempo.toFixed(1)} unit={t("to 1", "比 1")} grade={word(PACE[r.pace])} />
         <Fig k={t("Good range", "推荐区间")} v={`${PACE_TEMPO_LO}–${PACE_TEMPO_HI}`} unit={t("to 1", "比 1")} />
         <Fig k={t("Whole swing, rough", "整次挥杆，粗略")} v={`~${r.totalSwingS.toFixed(2)}`} unit="s" />
         <Fig

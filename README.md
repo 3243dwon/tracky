@@ -57,13 +57,17 @@ Cloudflare Turnstile to check the request comes from a person; Turnstile is neve
 loaded for a player who has not asked for coaching. Without that, nothing is uploaded.
 
 ## Look
-The page follows the Momentum look: a light sky, Mona Sans only, five fixed text sizes plus
-one very large line, open sections on one left edge, no card boxes. Three rules to keep:
-- **The finding is the headline.** "2.7 to 1. Smooth.", or "Too rough to call." when it is.
-- **The horizon is data.** One bar per moment of the swing, as tall as the hands were fast
-  (`lib/horizon.ts`). The opening screen uses made-up numbers and says so.
-- **Warm means the strike or the live point.** It is a light or a fill, never text. Grades
+Ink on white, Schibsted Grotesk only, five fixed text sizes plus one very large line, open
+sections on one left edge, no card boxes. Rules to keep:
+- **Say the finding first.** "You slide off the ball.", then the drill, then the evidence.
+  With no fault the tempo is the headline; on a rough track it is "Too rough to call."
+- **The picture is the swing.** The row of figures is the tracked body, each standing at the
+  moment it happened (`lib/strip.ts`). The sample's body is made up and says so.
+- **Orange means the strike or the live point.** It is a line or a fill, never text. Grades
   and chart lines read by shape and words, not by colour.
+- **One thing at a time.** One fault gets the top of the page. Numbers you would only look up
+  are folded under "The rest of it".
+- **Short words.** Drills are something to do with an object, in two sentences at most.
 
 ## Stack
 - **Next.js 15** (App Router, TypeScript) + React 19 — deploys to Vercel; the

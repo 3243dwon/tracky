@@ -12,10 +12,11 @@ import {
   type SavedMeta,
 } from "@/lib/library";
 import { sortMetas, type SortKey } from "@/lib/trends";
+import { daysAgo } from "@/lib/ago";
 import { bhToMph } from "@/lib/units";
 import type { Bi } from "@/lib/lang";
 import { useLang } from "./Lang";
-import { BigLine } from "./Sky";
+import { BigLine } from "./BigLine";
 import Progress from "./Progress";
 
 const SORTS: { key: SortKey; en: string; zh: string }[] = [
@@ -29,12 +30,7 @@ const SORTS: { key: SortKey; en: string; zh: string }[] = [
 // eviction copy, and .swing export/import so the library survives Safari's
 // ~7-day eviction or moves to another device / a coach.
 
-function daysAgo(ts: number): Bi {
-  const d = Math.floor((Date.now() - ts) / 86_400_000);
-  if (d <= 0) return { en: "Today", zh: "今天" };
-  if (d === 1) return { en: "Yesterday", zh: "昨天" };
-  return { en: `${d} days ago`, zh: `${d} 天前` };
-}
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function Library({
   onReopen,
@@ -131,9 +127,9 @@ export default function Library({
 
   return (
     <>
-      <div className="sky short">
+      <div className="head">
         {nav}
-        <div className="finding" style={{ paddingTop: 16 }}>
+        <div className="finding">
           <BigLine
             text={
               !loaded
@@ -146,7 +142,7 @@ export default function Library({
           <p className="lead">
             {n
               ? t(
-                  "They live on this device only. Safari may clear them after about a week unused, so export the ones you want to keep.",
+                  "Kept on this device only. Safari can clear them after a week unused, so export the ones you want to keep.",
                   "只存在这台设备上。Safari 可能会在约一周不用后清除，想保留的请导出。"
                 )
               : t("Read a swing, save it, and it waits here to be compared.", "分析一次挥杆并保存，它就会留在这里等你比较。")}
@@ -216,11 +212,11 @@ export default function Library({
                       {name}
                     </div>
                     <div>
-                      {Number.isNaN(m.tempoRatio) ? "–" : m.tempoRatio.toFixed(1)} {t("to 1", "比 1")}
+                      {!Number.isFinite(m.tempoRatio) ? "–" : m.tempoRatio.toFixed(1)} {t("to 1", "比 1")}
                       {mph != null ? `, ${mph} mph` : ""}
                     </div>
                     <p className="small">
-                      {bi(daysAgo(m.createdAt))}, {m.view === "face-on" ? t("face-on", "正面") : t("down-the-line", "后方")}
+                      {upper(bi(daysAgo(m.createdAt)))}, {m.view === "face-on" ? t("face-on", "正面") : t("down-the-line", "后方")}
                     </p>
                     <div className="libacts">
                       <label>

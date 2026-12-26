@@ -6,7 +6,7 @@ import { PHASES, L_WRIST, R_WRIST } from "@/lib/analysis";
 import type { Extraction, SwingWindow } from "@/lib/pose";
 import { drawPose, drawGeometry, drawTrail } from "@/lib/draw";
 import { useLang } from "./Lang";
-import { PHASE_NAME } from "./Sky";
+import { PHASE_NAME } from "./BigLine";
 
 const Play = () => (
   <svg viewBox="0 0 20 20" aria-hidden="true">

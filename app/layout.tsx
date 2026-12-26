@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { LangProvider } from "@/components/Lang";
 import "./globals.css";
 
-const FONT = "https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..700&display=swap";
+const FONT = "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&display=swap";
 const TITLE = "Tracky: film a swing, see what it did";
 const DESCRIPTION =
   "Tempo, hand speed and swing path from a phone clip. It runs in your browser, and your video never leaves your device.";
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#9da7c9",
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
