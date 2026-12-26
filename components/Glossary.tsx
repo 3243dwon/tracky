@@ -1,5 +1,7 @@
 "use client";
 
+import { useLang } from "./Lang";
+
 // A quiet, collapsed-by-default glossary so the jargon the analysis uses
 // ("kinematic sequence", "X-factor", "over-the-top") is one tap from a plain
 // bilingual definition — closing the onboarding gap without cluttering the read.
@@ -50,20 +52,15 @@ const TERMS: { en: string; zh: string; defEn: string; defZh: string }[] = [
 ];
 
 export default function Glossary() {
+  const { t } = useLang();
   return (
-    <details className="glossary">
-      <summary>What do these terms mean? 这些术语是什么意思？</summary>
-      <dl>
-        {TERMS.map((t) => (
-          <div className="gterm" key={t.en}>
-            <dt>
-              {t.en} <span className="zh">{t.zh}</span>
-            </dt>
-            <dd>
-              {t.defEn}
-              <br />
-              <span className="zh">{t.defZh}</span>
-            </dd>
+    <details>
+      <summary>{t("What the words mean", "这些术语是什么意思")}</summary>
+      <dl className="terms">
+        {TERMS.map((x) => (
+          <div key={x.en}>
+            <dt>{t(x.en, x.zh)}</dt>
+            <dd>{t(x.defEn, x.defZh)}</dd>
           </div>
         ))}
       </dl>

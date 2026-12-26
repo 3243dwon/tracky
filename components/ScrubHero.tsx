@@ -5,18 +5,19 @@ import type { Analysis } from "@/lib/analysis";
 import { L_WRIST, R_WRIST } from "@/lib/analysis";
 import type { Extraction } from "@/lib/pose";
 import { drawPose, drawGeometry, drawTrail } from "@/lib/draw";
+import { useLang } from "./Lang";
 
-// Apple-style pinned hero: scrolling scrubs through pre-captured stills of the
+// Pinned stage: scrolling scrubs through pre-captured stills of the
 // swing with the skeleton + hand tracer drawn on top. No video seeks at scroll
 // time, so it stays smooth on phones.
 export default function ScrubHero({ extraction, analysis }: { extraction: Extraction; analysis: Analysis }) {
+  const { lang, t } = useLang();
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const chipRef = useRef<HTMLSpanElement>(null);
+  const chipRef = useRef<HTMLElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
-  const hintRef = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLSpanElement>(null);
   const [off, setOff] = useState(false);
 
   const trail = useMemo(
@@ -43,15 +44,16 @@ export default function ScrubHero({ extraction, analysis }: { extraction: Extrac
     });
 
     let lastK = -1;
+    const zh = lang === "zh";
     const label = (i: number) => {
       const p = analysis.phases;
-      if (i <= p.address + 1) return "ADDRESS";
-      if (i < p.top - 1) return "BACKSWING";
-      if (i <= p.top + 1) return "TOP";
-      if (i < p.impact - 1) return "DOWNSWING";
-      if (i <= p.impact + 1) return "IMPACT";
-      if (i < p.finish - 1) return "FOLLOW-THROUGH";
-      return "FINISH";
+      if (i <= p.address + 1) return zh ? "瞄球" : "Address";
+      if (i < p.top - 1) return zh ? "上杆" : "Backswing";
+      if (i <= p.top + 1) return zh ? "顶点" : "Top";
+      if (i < p.impact - 1) return zh ? "下杆" : "Downswing";
+      if (i <= p.impact + 1) return zh ? "触球" : "Impact";
+      if (i < p.finish - 1) return zh ? "送杆" : "Follow-through";
+      return zh ? "收杆" : "Finish";
     };
 
     const draw = (k: number, prog: number) => {
@@ -79,7 +81,6 @@ export default function ScrubHero({ extraction, analysis }: { extraction: Extrac
       if (chipRef.current) chipRef.current.textContent = label(exIdx);
       if (timeRef.current)
         timeRef.current.textContent = `${(extraction.times[exIdx] - extraction.times[0]).toFixed(2)}s`;
-      if (barRef.current) barRef.current.style.width = `${Math.round(prog * 100)}%`;
       if (hintRef.current) hintRef.current.style.opacity = prog > 0.04 ? "0" : "1";
     };
 
@@ -100,9 +101,6 @@ export default function ScrubHero({ extraction, analysis }: { extraction: Extrac
         if (k !== lastK) {
           lastK = k;
           draw(k, p);
-        } else if (barRef.current) {
-          barRef.current.style.width = `${Math.round(p * 100)}%`;
-          if (hintRef.current) hintRef.current.style.opacity = p > 0.04 ? "0" : "1";
         }
       });
     };
@@ -117,41 +115,30 @@ export default function ScrubHero({ extraction, analysis }: { extraction: Extrac
       window.removeEventListener("resize", onScroll);
       cancelAnimationFrame(raf);
     };
-  }, [extraction, analysis, trail, off]);
+  }, [extraction, analysis, trail, off, lang]);
 
   if (off || extraction.scrubs.length < 6) return null;
 
   const ar = extraction.width / Math.max(1, extraction.height);
 
+  const width = `min(100%, calc(74vh * ${ar.toFixed(4)}))`;
+
   return (
     <section ref={sectionRef} className="scrubsec">
       <div className="pin">
-        <div
-          ref={stageRef}
-          className="scrubstage"
-          style={{
-            aspectRatio: `${extraction.width} / ${extraction.height}`,
-            width: `min(100%, calc(74vh * ${ar.toFixed(4)}))`,
-          }}
-        >
+        <div ref={stageRef} className="stage" style={{ aspectRatio: `${extraction.width} / ${extraction.height}`, width }}>
           <canvas ref={canvasRef} />
-          <div className="scrubbar">
-            <div ref={barRef} />
-          </div>
-          <div className="scrubcap">
-            <span ref={chipRef} className="chiplabel">
-              ADDRESS
-            </span>
-            <span ref={timeRef} className="num t">
+        </div>
+        <div className="scrubcap" style={{ width }}>
+          <span>
+            <b ref={chipRef}>{t("Address", "瞄球")}</b>{" "}
+            <span ref={timeRef}>
               0.00s
             </span>
-          </div>
-          <div ref={hintRef} className="scrubhint">
-            <span>scroll</span>
-            <svg viewBox="0 0 16 22" aria-hidden="true">
-              <path d="M8 2 v14 M3 11 l5 6 5-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
+          </span>
+          <span ref={hintRef} className="scrubhint">
+            {t("Scroll to swing", "向下滚动，慢慢挥杆")}
+          </span>
         </div>
       </div>
     </section>

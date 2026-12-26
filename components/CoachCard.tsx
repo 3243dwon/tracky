@@ -13,6 +13,8 @@ import type { Outcome } from "@/lib/outcome";
 import { buildCoachPayload } from "@/lib/coach";
 import { useCan } from "@/lib/entitlement.client";
 import { requiredTier } from "@/lib/entitlement";
+import { useLang } from "./Lang";
+import Section from "./Section";
 import { CoachNotConfigured, coachTicket, dropCoachTicket } from "@/lib/coach-ticket.client";
 
 const OPT_IN_KEY = "tracky-ai-coach";
@@ -30,6 +32,7 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
   // Whether this feature is open to this account at all. Presentation only — the route
   // asks the same question again server-side, which is the answer that counts.
   const unlocked = useCan("coach");
+  const { t, split } = useLang();
   const [enabled, setEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
@@ -95,7 +98,7 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
-        setText((t) => t + decoder.decode(value, { stream: true }));
+        setText((x) => x + decoder.decode(value, { stream: true }));
       }
     } catch (e) {
       setError(
@@ -111,71 +114,54 @@ export default function CoachCard({ analysis, mread, faults, club, hand, outcome
   // Locked: say what it is and where it's bought, and offer nothing that can't be
   // honoured here. Checkout lives on the web — every other client only reads the
   // entitlement it's handed (see lib/entitlement.server.ts).
+  const title = t("AI coaching", "AI 教练");
   if (!unlocked) {
     return (
-      <div className="card">
-        <div className="section-title" style={{ marginTop: 0 }}>
-          AI coaching · AI 教练 · Fable 5
-        </div>
-        <p className="note" style={{ marginTop: 0 }}>
-          Turns this page&apos;s numbers into one coaching read. Included with{" "}
-          {requiredTier("coach")}.
-          <br />
-          把这一页的数据变成一段连贯的教练解读，{requiredTier("coach")} 用户可用。
-        </p>
-      </div>
+      <Section
+        title={title}
+        lead={t(
+          `Turns this page's numbers into one coaching read. Included with ${requiredTier("coach")}.`,
+          `把这一页的数据变成一段连贯的教练解读，${requiredTier("coach")} 用户可用。`
+        )}
+      />
     );
   }
 
   return (
-    <div className="card">
-      <div className="section-title" style={{ marginTop: 0 }}>
-        AI coaching · AI 教练 · Fable 5 · experimental
-      </div>
-
+    <Section title={title} lead={t("Optional and experimental. Written by Claude Fable 5.", "可选，实验性。由 Claude Fable 5 撰写。")}>
       {!enabled ? (
         <>
-          <p className="note" style={{ marginTop: 0 }}>
-            Optional. Turns the numbers on this page into one coaching read, written by Claude
-            Fable 5. Only the <b>measured numbers</b> are sent — never your video, image, or
-            body-tracking. Coaching requests first pass a Cloudflare bot check. It still can&apos;t
-            see your clubface or ball; it only relates what you reported to what we measured.
-            <br />
-            可选。把这一页的数据交给 Claude Fable 5，生成一段连贯的教练解读。只发送
-            <b>测量出的数字</b>——不会发送你的视频、画面或身体追踪。请求前会先经过 Cloudflare 的机器人验证。它同样看不到你的杆面或球，
-            只会把你的反馈和我们的测量关联起来。
+          <p>
+            {t(
+              "One coaching read from the numbers on this page. Only the measured numbers are sent, never your video, image or body tracking. Requests first pass a Cloudflare bot check. It still can't see your clubface or ball.",
+              "根据这一页的数字写一段教练解读。只发送测量出的数字，不发送你的视频、画面或身体追踪。请求前会先经过 Cloudflare 的机器人验证。它同样看不到你的杆面或球。"
+            )}
           </p>
-          <button type="button" className="coachbtn" onClick={optIn}>
-            Enable AI coaching · 启用 AI 教练
-          </button>
+          <div className="row" style={{ marginTop: 20 }}>
+            <button type="button" className="btn quiet" onClick={optIn}>
+              {t("Turn on AI coaching", "启用 AI 教练")}
+            </button>
+          </div>
         </>
       ) : (
         <>
           {!text && !loading && !error && (
-            <p className="note" style={{ marginTop: 0 }}>
-              Written from your measured numbers only — never the video. · 仅根据测量数字生成，不读取视频。
-            </p>
+            <p>{t("Written from your measured numbers only, never the video.", "仅根据测量数字生成，不读取视频。")}</p>
           )}
-          {text && (
-            <p className="note" style={{ marginTop: 0, whiteSpace: "pre-wrap" }}>
-              {text}
-            </p>
-          )}
-          {error && (
-            <p className="note" style={{ marginTop: 0, color: "#ffb056" }}>
-              {error}
-            </p>
-          )}
+          {text && <p style={{ whiteSpace: "pre-wrap", maxWidth: "64ch" }}>{text}</p>}
+          {error && <p role="alert">{split(error)}</p>}
           <div ref={challengeRef} />
-          <button type="button" className="coachbtn" onClick={getCoaching} disabled={loading}>
-            {loading
-              ? "Coaching… · 生成中…"
-              : text
-                ? "Regenerate · 重新生成"
-                : "Get AI coaching · 获取 AI 教练建议"}
-          </button>
+          <div className="row" style={{ marginTop: 20 }}>
+            <button type="button" className="btn quiet" onClick={getCoaching} disabled={loading}>
+              {loading
+                ? t("Writing…", "生成中…")
+                : text
+                  ? t("Write it again", "重新生成")
+                  : t("Get a coaching read", "获取教练解读")}
+            </button>
+          </div>
         </>
       )}
-    </div>
+    </Section>
   );
 }

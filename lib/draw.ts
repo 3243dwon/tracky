@@ -1,6 +1,39 @@
 import type { LM } from "./analysis";
 import { L_SH, R_SH, L_HIP, R_HIP } from "./analysis";
 
+// What gets drawn over someone's video. White carries the body and the path, warm marks the
+// live point and the downswing, and every line sits on a dark casing so it reads on grass,
+// sky or a white wall alike.
+const WHITE = "rgba(255,255,255,0.95)";
+const SKY = "#d0d6ec";
+const SUN = "#f6ab7d";
+const CASING = "rgba(13,17,38,0.55)";
+
+function cased(ctx: CanvasRenderingContext2D, color: string, width: number, trace: () => void, dash: number[] = []) {
+  ctx.beginPath();
+  trace();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = CASING;
+  ctx.lineWidth = width + Math.max(2, width * 0.7);
+  ctx.stroke();
+  ctx.setLineDash(dash);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+  ctx.fillStyle = CASING;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 1.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 // 33-landmark skeleton connections (same map as the Python tool).
 export const POSE_CONNECTIONS: [number, number][] = [
   [0, 2], [2, 7], [0, 5], [5, 8],
@@ -12,26 +45,18 @@ export const POSE_CONNECTIONS: [number, number][] = [
 ];
 
 export function drawPose(ctx: CanvasRenderingContext2D, lm: LM[], w: number, h: number): void {
-  const unit = Math.max(2, Math.round(w / 220));
+  const unit = Math.max(1.5, w / 300);
   ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(0,255,90,0.95)";
-  ctx.lineWidth = unit;
-  for (const [a, b] of POSE_CONNECTIONS) {
-    ctx.beginPath();
-    ctx.moveTo(lm[a].x * w, lm[a].y * h);
-    ctx.lineTo(lm[b].x * w, lm[b].y * h);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "rgba(255,200,0,0.95)";
-  for (const p of lm) {
-    ctx.beginPath();
-    ctx.arc(p.x * w, p.y * h, unit * 1.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  cased(ctx, WHITE, unit, () => {
+    for (const [a, b] of POSE_CONNECTIONS) {
+      ctx.moveTo(lm[a].x * w, lm[a].y * h);
+      ctx.lineTo(lm[b].x * w, lm[b].y * h);
+    }
+  });
 }
 
-// Hand-path tracer: mid-wrist trail up to the current frame, comet-style
-// (older segments fade, the leading edge glows).
+// Hand-path tracer: mid-wrist trail up to the current frame. Older segments fade, and the
+// hands themselves are the one warm point.
 export function drawTrail(
   ctx: CanvasRenderingContext2D,
   pts: ([number, number] | null)[],
@@ -49,27 +74,19 @@ export function drawTrail(
     const b = pts[j];
     if (!a || !b) continue;
     const r = j / last;
-    ctx.strokeStyle = `rgba(255,176,86,${(0.08 + 0.72 * Math.pow(r, 1.5)).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.1 + 0.8 * Math.pow(r, 1.5)).toFixed(3)})`;
     ctx.lineWidth = unit * (0.6 + 1.4 * r);
-    ctx.shadowColor = "rgba(255,176,86,0.8)";
-    ctx.shadowBlur = last - j < 6 ? 9 : 0;
     ctx.beginPath();
     ctx.moveTo(a[0] * w, a[1] * h);
     ctx.lineTo(b[0] * w, b[1] * h);
     ctx.stroke();
   }
-  ctx.shadowBlur = 0;
   const tip = pts[last];
-  if (tip) {
-    ctx.fillStyle = "#ffd9a8";
-    ctx.beginPath();
-    ctx.arc(tip[0] * w, tip[1] * h, unit * 1.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  if (tip) dot(ctx, tip[0] * w, tip[1] * h, unit * 2.4, SUN);
 }
 
-// Clubhead arc: backswing (cyan) and downswing (magenta) so an over-the-top
-// loop — the downswing coming down wider/outside the backswing — is visible.
+// Clubhead arc: backswing dashed white, downswing solid warm, so an over-the-top loop (the
+// downswing coming down outside the backswing) shows by line style as well as colour.
 export function drawClubArc(
   ctx: CanvasRenderingContext2D,
   path: ({ x: number; y: number } | null)[],
@@ -79,39 +96,29 @@ export function drawClubArc(
   w: number,
   h: number
 ): void {
-  const unit = Math.max(2, Math.round(w / 230));
+  const unit = Math.max(2, w / 200);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  const seg = (lo: number, hi: number, color: string) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = unit * 1.4;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 6;
-    let prev: { x: number; y: number } | null = null;
+  const seg = (lo: number, hi: number) => () => {
+    let started = false;
     for (let i = lo; i <= hi; i++) {
       const p = path[i];
-      if (p) {
-        if (prev) {
-          ctx.beginPath();
-          ctx.moveTo(prev.x * w, prev.y * h);
-          ctx.lineTo(p.x * w, p.y * h);
-          ctx.stroke();
-        }
-        prev = p;
-      }
+      if (!p) continue;
+      if (started) ctx.lineTo(p.x * w, p.y * h);
+      else ctx.moveTo(p.x * w, p.y * h);
+      started = true;
     }
   };
-  seg(address, top, "rgba(0,229,255,0.95)");      // backswing — cyan
-  seg(top, impact, "rgba(255,0,200,0.95)");        // downswing — magenta
-  ctx.shadowBlur = 0;
+  cased(ctx, WHITE, unit, seg(address, top), [unit * 3, unit * 3]);
+  cased(ctx, SUN, unit * 1.4, seg(top, impact));
 }
 
 type Ln = { x1: number; y1: number; x2: number; y2: number };
 type P2 = { x: number; y: number };
 
-// Swing-plane reference lines: the IDEAL plane (dashed green, anchored at the ball)
-// and your ACTUAL shaft at the top extended through the butt (solid purple — where
-// 杆尾 points). A white dot marks the ball the butt should point back at.
+// Swing-plane reference lines: the IDEAL plane (dashed white, anchored at the ball) and
+// your ACTUAL shaft at the top extended through the butt (solid pale blue, where 杆尾
+// points). The warm dot is the ball the butt should point back at.
 export function drawPlaneLines(
   ctx: CanvasRenderingContext2D,
   ideal: Ln,
@@ -120,58 +127,30 @@ export function drawPlaneLines(
   w: number,
   h: number
 ): void {
-  const unit = Math.max(2, Math.round(w / 300));
-  const stroke = (l: Ln) => {
-    ctx.beginPath();
+  const unit = Math.max(2, w / 300);
+  const line = (l: Ln) => () => {
     ctx.moveTo(l.x1 * w, l.y1 * h);
     ctx.lineTo(l.x2 * w, l.y2 * h);
-    ctx.stroke();
   };
   ctx.save();
   ctx.lineCap = "round";
-
-  // ideal plane — dashed, accent green
-  ctx.strokeStyle = "rgba(120,230,150,0.85)";
-  ctx.lineWidth = unit;
-  ctx.setLineDash([Math.max(7, w / 55), Math.max(5, w / 80)]);
-  stroke(ideal);
-  ctx.setLineDash([]);
-
-  // your shaft at the top — solid, glowing purple
-  ctx.strokeStyle = "rgba(190,90,255,0.95)";
-  ctx.lineWidth = unit * 1.5;
-  ctx.shadowColor = "rgba(190,90,255,0.7)";
-  ctx.shadowBlur = 7;
-  stroke(topShaft);
-  ctx.shadowBlur = 0;
-
-  // the ball — what the butt should point back at
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(ball.x * w, ball.y * h, unit * 2, 0, Math.PI * 2);
-  ctx.fill();
+  cased(ctx, WHITE, unit, line(ideal), [unit * 4, unit * 4]);
+  cased(ctx, SKY, unit * 2, line(topShaft));
+  dot(ctx, ball.x * w, ball.y * h, unit * 2.4, SUN);
   ctx.restore();
 }
 
-// Spine line (cyan) + shoulder/hip lines (magenta) — the geometry the metrics use.
+// Spine, shoulder and hip lines: the geometry the metrics use, heavier than the skeleton.
 export function drawGeometry(ctx: CanvasRenderingContext2D, lm: LM[], w: number, h: number): void {
-  const unit = Math.max(2, Math.round(w / 200));
-  const shMid: [number, number] = [(lm[L_SH].x + lm[R_SH].x) / 2 * w, (lm[L_SH].y + lm[R_SH].y) / 2 * h];
-  const hipMid: [number, number] = [(lm[L_HIP].x + lm[R_HIP].x) / 2 * w, (lm[L_HIP].y + lm[R_HIP].y) / 2 * h];
+  const unit = Math.max(2, w / 150);
+  const mid = (a: number, b: number): [number, number] => [((lm[a].x + lm[b].x) / 2) * w, ((lm[a].y + lm[b].y) / 2) * h];
   ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(0,229,255,0.95)";
-  ctx.lineWidth = unit * 1.5;
-  ctx.beginPath();
-  ctx.moveTo(hipMid[0], hipMid[1]);
-  ctx.lineTo(shMid[0], shMid[1]);
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(255,0,200,0.9)";
-  ctx.lineWidth = unit;
-  for (const [i, j] of [[L_SH, R_SH], [L_HIP, R_HIP]] as [number, number][]) {
-    ctx.beginPath();
-    ctx.moveTo(lm[i].x * w, lm[i].y * h);
-    ctx.lineTo(lm[j].x * w, lm[j].y * h);
-    ctx.stroke();
-  }
+  cased(ctx, SKY, unit, () => {
+    ctx.moveTo(...mid(L_HIP, R_HIP));
+    ctx.lineTo(...mid(L_SH, R_SH));
+    for (const [i, j] of [[L_SH, R_SH], [L_HIP, R_HIP]] as [number, number][]) {
+      ctx.moveTo(lm[i].x * w, lm[i].y * h);
+      ctx.lineTo(lm[j].x * w, lm[j].y * h);
+    }
+  });
 }

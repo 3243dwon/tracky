@@ -29,17 +29,18 @@ function sides(hand: Hand) {
 }
 
 // Chips the user taps — concrete and handedness-correct so the label isn't ambiguous.
-export function outcomeChips(hand: Hand): { key: Outcome; label: string }[] {
+export function outcomeChips(hand: Hand): { key: Outcome; label: string; en: string; zh: string }[] {
   const { weakEn, strongEn, weakZh, strongZh } = sides(hand);
+  const chip = (key: Outcome, en: string, zh: string) => ({ key, en, zh, label: `${en} · ${zh}` });
   return [
-    { key: "flush", label: "Flush · 扎实/直" },
-    { key: "slice", label: `Slice · 弯向${weakZh} (${weakEn})` },
-    { key: "hook", label: `Hook · 弯向${strongZh} (${strongEn})` },
-    { key: "pull", label: `Pull · 直接偏${strongZh} (${strongEn})` },
-    { key: "push", label: `Push · 直接偏${weakZh} (${weakEn})` },
-    { key: "low", label: "Low flight · 弹道低/冲不起来" },
-    { key: "thin", label: "Thin/top · 打薄/剃头" },
-    { key: "fat", label: "Fat/chunk · 打肥/剁地" },
+    chip("flush", "Flush", "扎实"),
+    chip("slice", `Slice, curves ${weakEn}`, `Slice，弯向${weakZh}`),
+    chip("hook", `Hook, curves ${strongEn}`, `Hook，弯向${strongZh}`),
+    chip("pull", `Pull, straight ${strongEn}`, `Pull，直接偏${strongZh}`),
+    chip("push", `Push, straight ${weakEn}`, `Push，直接偏${weakZh}`),
+    chip("low", "Low flight", "弹道低"),
+    chip("thin", "Thin or topped", "打薄、剃头"),
+    chip("fat", "Fat or chunked", "打肥、剁地"),
   ];
 }
 
