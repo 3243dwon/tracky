@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Analysis } from "@/lib/analysis";
 import { PHASES } from "@/lib/analysis";
 import type { ClubAnalysis } from "@/lib/club";
+import { figure, RIM } from "@/lib/figure";
 import type { Drawn } from "@/lib/link";
 import { around, handPace, makePlate, nearest, type Body, type Marks, type P, type Plate as PlateData, type Track } from "@/lib/plate";
 import { PHASE_NAME } from "./BigLine";
@@ -11,24 +12,18 @@ import { useLang } from "./Lang";
 
 const d = (l: P[]) => "M" + l.map(([x, y]) => `${x.toFixed(3)} ${y.toFixed(3)}`).join("L");
 
-/**
- * The body that was tracked, as a solid figure. Its arms are cut out so they read over the chest,
- * and a rim of ground keeps the lines behind it off its edge. `whole` adds legs the camera missed.
- */
-export function Figure({ body, className, whole = true }: { body: Body; className?: string; whole?: boolean }) {
-  const arms = body.arms.map(d).join("");
-  const guess = whole && body.guess ? body.guess.map(d).join("") : "";
+/** The body that was tracked, as a solid figure. A rim of ground keeps the lines behind it off its edge. */
+export function Figure({ body, className }: { body: Body; className?: string }) {
+  const shapes = figure(body);
   return (
     <g className={`body ${className ?? ""}`}>
-      <path className="cut" d={body.limbs.map(d).join("") + guess + arms} strokeWidth={0.082} />
-      <path className="cut" d={d(body.torso) + "Z"} strokeWidth={0.092} />
-      <path className="cut" d={`M${d([body.head]).slice(1)}h0`} strokeWidth={0.156} />
-      {guess && <path className="guess" d={guess} strokeWidth={0.05} />}
-      <path d={body.limbs.map(d).join("")} strokeWidth={0.05} />
-      <path className="torso" d={d(body.torso) + "Z"} strokeWidth={0.06} />
-      <circle cx={body.head[0]} cy={body.head[1]} r={0.062} />
-      <path className="cut" d={arms} strokeWidth={0.062} />
-      <path d={arms} strokeWidth={0.036} />
+      <path className="cut" d={shapes.map((s) => s.d).join("")} strokeWidth={2 * RIM} />
+      {shapes.map((s, i) => (
+        <g key={i}>
+          {s.rim && <path className="cut" d={s.rim} strokeWidth={RIM} />}
+          <path className={s.guess ? "flesh guess" : "flesh"} d={s.d} />
+        </g>
+      ))}
     </g>
   );
 }

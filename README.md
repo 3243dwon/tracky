@@ -65,16 +65,18 @@ Each cell is the average and the worst distance from the true ratio:
 
 | Swing | Video, 30 a second | Video, 60 | Live camera, 15 | Live camera, 30 |
 |---|---|---|---|---|
-| Usual, 2.4 to 3.1 | 0.04, 0.16 | 0.04, 0.12 | 0.08, 0.16 | 0.05, 0.19 |
-| Quick, 1.5 | 0.12, 0.15 | 0.09, 0.11 | 0.22, 0.26 | 0.12, 0.16 |
-| Slow, 3.7 | 0.20, 0.29 | 0.13, 0.21 | 0.17, 0.24 | 0.17, 0.26 |
-| Pause at the top | 0.02, 0.07 | 0.03, 0.08 | 0.09, 0.18 | 0.02, 0.08 |
+| Usual, 2.4 to 3.1 | 0.07, 0.22 | 0.09, 0.24 | 0.06, 0.17 | 0.08, 0.26 |
+| Quick, 1.5 | 0.11, 0.18 | 0.06, 0.08 | 0.19, 0.26 | 0.11, 0.19 |
+| Slow, 3.7 | 0.19, 0.37 | 0.12, 0.19 | 0.22, 0.34 | 0.17, 0.34 |
+| Pause at the top | 0.15, 0.24 | 0.16, 0.23 | 0.07, 0.17 | 0.12, 0.22 |
 
 Quick swings read a little slow, most of all on a slow camera. A wait at the top counts as
 backswing. Because a reading can be a few tenths out, a tempo just outside the smooth range is
 called close to smooth and gets no correction.
 
-This tests the timing, not the pose engine, and the swings are drawings. How far a real person on
+This tests the timing, not the pose engine, and the swings are drawings. The strike is read as the moment the
+hands are fastest, so a golfer whose hands peak well before the ball, or who stalls on the way down,
+will read further out than this. How far a real person on
 a real phone lands from the truth has not been measured.
 
 ## Privacy

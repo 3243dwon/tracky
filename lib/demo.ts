@@ -10,7 +10,9 @@ const START = 0.47;
 const THROUGH = 0.57;
 const SWAY = [17, 9, 7];
 const HIP = [10, 5, 4];
-const SLIDE = [2577, 1217, 877]; // cm x 100 of upper-body slide that measures as SWAY on the sample body
+// cm that the head and the hips slide back, set so that the drawn body measures as SWAY and HIP
+const SLIDE = [28.3, 15.4, 11.9];
+const HIP_SLIDE = [14, 6, 5];
 
 export function demoAnalyses(): Analysis[] {
   const gauss = (t: number, c: number, s: number) => Math.exp(-(((t - c) / s) ** 2));
@@ -70,22 +72,76 @@ export function demoAnalyses(): Analysis[] {
   });
 }
 
-// ---------- the sample's body: key poses in centimetres, feet at 0, joined by monotone curves ----------
-const KEY_T = [0, 0.3, 0.5, 0.83, 1.03, 1.16, 1.25, 1.4, 1.73];
-const POSES: Record<string, [number, number][]> = {
-  head: [[-2, 164], [-3, 163], [-4, 163], [-4, 162], [-3, 161], [-3, 160], [-3, 161], [1, 164], [7, 167]],
-  sl: [[17, 142], [13, 139], [9, 137], [3, 136], [11, 141], [16, 146], [14, 147], [6, 147], [-4, 145]],
-  sr: [[-20, 138], [-20, 141], [-18, 144], [-15, 146], [-20, 140], [-16, 136], [-9, 136], [6, 139], [15, 144]],
-  hl: [[10, 93], [9, 93], [7, 93], [6, 93], [13, 94], [16, 95], [17, 95], [18, 96], [17, 96]],
-  hr: [[-12, 93], [-12, 93], [-12, 94], [-11, 95], [-7, 93], [-4, 92], [-1, 92], [4, 94], [7, 95]],
-  kl: [[17, 50], [14, 50], [11, 49], [9, 49], [18, 50], [20, 51], [20, 52], [20, 52], [19, 52]],
-  kr: [[-18, 50], [-18, 50], [-17, 51], [-17, 51], [-13, 49], [-9, 48], [-6, 47], [0, 47], [5, 48]],
-  al: Array.from({ length: 9 }, () => [23, 5] as [number, number]),
-  ar: [[-23, 5], [-23, 5], [-23, 5], [-23, 5], [-22, 6], [-21, 8], [-19, 10], [-14, 13], [-11, 15]],
-  hand: [[3, 80], [-24, 86], [-45, 112], [-32, 166], [-33, 112], [7, 82], [38, 100], [42, 148], [12, 168]],
-  club: [[-1, 0], [58, 0], [125, 0], [255, 0], [112, 0], [-1, 0], [-78, 0], [-165, 0], [-248, 0]],
+// ---------- the sample's body: a golfer in three dimensions, seen from the front ----------
+// x to the target, y up, z towards the camera, in centimetres. The turn, the bend and the length
+// of every bone are worked out here, so a joint is only ever where a body could put it.
+type V = [number, number, number];
+const KEY_T = [0, 0.3, 0.5, 0.83, 0.93, 1.03, 1.1, 1.16, 1.22, 1.3, 1.45, 1.73];
+const KEYS = {
+  arm: [0, -34, -82, -148, -132, -91, -48, 4, 44, 84, 131, 158], // round the swing plane, degrees
+  club: [0, -42, -140, -262, -267, -214, -114, 0, 78, 165, 245, 300], // it hangs back as the arms start down
+  chest: [0, 30, 62, 94, 86, 56, 20, -18, -46, -72, -98, -118], // turn away from the target
+  hips: [0, 10, 26, 46, 38, 12, -14, -36, -54, -68, -84, -98],
+  across: [0, -1, -2, -1, 3, 7, 10, 12, 13, 15, 17, 18], // the hips, along the target line
+  up: [0, 0, -1, -1, -3, -3, -1, 1, 3, 4, 5, 5],
+  bend: [30, 30, 30, 29, 31, 32, 31, 28, 24, 18, 9, 2], // the spine, towards the ball
+  lean: [4, 4, 3, 2, 5, 9, 12, 14, 14, 12, 8, 4], // the spine, away from the target
+  heel: [0, 0, 0, 0, 0, 1, 3, 6, 9, 12, 15, 16],
 };
+const ARM = 57, SHAFT = 98;
 
+const rad = (deg: number) => (deg * Math.PI) / 180;
+const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const go = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const unit = (a: V): V => go([0, 0, 0], a, 1 / (Math.hypot(...a) || 1));
+const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** `v` turned about `axis`, which it stands square to. */
+const spin = (v: V, axis: V, deg: number): V => go(go([0, 0, 0], v, Math.cos(rad(deg))), cross(axis, v), Math.sin(rad(deg)));
+
+/** The joint between two bones that run from `a` to `b`, bent towards `pole`. */
+function between(a: V, b: V, l1: number, l2: number, pole: V): V {
+  const way = go(b, a, -1);
+  const len = Math.min(Math.hypot(...way), (l1 + l2) * 0.999);
+  const u = unit(way);
+  const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len);
+  return go(go(a, u, x), unit(go(pole, u, -dot(pole, u))), Math.sqrt(Math.max(0, l1 * l1 - x * x)));
+}
+
+/** Every joint of the golfer, `t` seconds after setting off on the 0.83 and 0.33 clock. */
+function golfer(t: number) {
+  const k = (name: keyof typeof KEYS) => curve(KEYS[name], t);
+  const [bend, lean, heel, arm] = [rad(k("bend")), rad(k("lean")), k("heel"), k("arm")];
+  const seat: V = [k("across"), 93 + k("up"), -6];
+  const spine = unit([-Math.sin(lean), Math.cos(lean) * Math.cos(bend), Math.sin(bend)]);
+  const chest = go(seat, spine, 48);
+  const square = unit(go([1, 0, 0], spine, -spine[0]));
+  const shoulders = spin(square, spine, -k("chest"));
+  const hips = spin([1, 0, 0], [0, 1, 0], -k("hips"));
+  const [ls, rs] = [go(chest, shoulders, 19), go(chest, shoulders, -19)];
+  const [lh, rh] = [go(seat, hips, 10), go(seat, hips, -10)];
+
+  // The leading arm stays long on the way back, the other one on the way through.
+  const around = (down: V, deg: number) => go(go([0, 0, 0], down, Math.cos(rad(deg))), [1, 0, 0], Math.sin(rad(deg)));
+  const reach = go(chest, around([0, -0.8, 0.6], arm), 58);
+  const held = (s: V) => go(s, unit(go(reach, s, -1)), ARM);
+  const through = Math.min(1, Math.max(0, (arm - 20) / 50));
+  const hand = go(go([0, 0, 0], held(ls), 1 - through), held(rs), through);
+  const tip = go(hand, around([0, -0.88, 0.47], k("club")), SHAFT);
+
+  // The elbows point down, except at the ball, where they point at the camera and hardly show.
+  const low = Math.min(1, Math.abs(arm) / 60);
+  const [la, ra]: V[] = [[21, 7, 0], [-21 + heel * 0.35, 7 + heel, heel * 0.4]];
+  return {
+    head: go(go(chest, unit([spine[0], spine[1], spine[2] * 0.8]), 25), [0, 0, 3]),
+    ls, rs, lh, rh, la, ra, hand, tip,
+    le: between(ls, hand, 30, 28, [0.3, -low, 1.1 - low]),
+    re: between(rs, hand, 30, 28, [-0.3 * low, -low, 1.2 - low]),
+    lk: between(lh, la, 43, 43, [0.25, 0, 1]),
+    rk: between(rh, ra, 43, 43, [heel * 0.03, 0, 1]),
+  };
+}
+
+/** A monotone curve through the key values. */
 function curve(ys: number[], x: number): number {
   const n = KEY_T.length;
   const h = KEY_T.slice(1).map((t, i) => t - KEY_T[i]);
@@ -117,36 +173,29 @@ export function demoBody(k: number, fps = 30): { frames: Frame[]; width: number;
     // The key poses are timed 0.83 back and 0.33 down; stretch each part to this sample's own.
     const t =
       real < BACK[k] ? (real * 0.83) / BACK[k] : real < BACK[k] + DOWN[k] ? 0.83 + ((real - BACK[k]) * 0.33) / DOWN[k] : 1.16 + real - BACK[k] - DOWN[k];
-    const at = (key: string): [number, number] => [curve(POSES[key].map((p) => p[0]), t), curve(POSES[key].map((p) => p[1]), t)];
-    // The upper body slides off the ball by as much as the sample says its head does.
-    const slide = -(SLIDE[k] / 100) * Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, t < 0.83 ? t / 0.83 : (1.4 - t) / 0.57)));
-    const off = ([x, y]: [number, number]): [number, number] => [x + slide * Math.max(0, (y - 5) / 160), y];
-    const hand = off(at("hand"));
-    const elbow = (s: [number, number], bend: number): [number, number] => {
-      const dx = hand[0] - s[0];
-      const dy = hand[1] - s[1];
-      const l = Math.hypot(dx, dy) || 1;
-      const out = Math.sqrt(Math.max(0, 900 - (l / 2) ** 2)) * bend;
-      return [s[0] + dx / 2 - (dy / l) * out, s[1] + dy / 2 + (dx / l) * out];
+    const g = golfer(t);
+    // The upper body slides off the ball by as much as the sample says its head does, and the hips by theirs.
+    const off = Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, t < 0.83 ? t / 0.83 : (1.4 - t) / 0.57)));
+    const seen = ([x, y]: V): [number, number] => {
+      const [hip, top] = [HIP_SLIDE[k] * Math.min(1, Math.max(0, (y - 7) / 86)), Math.max(0, (Math.min(y, 164) - 93) / 71)];
+      return [x - off * (hip + (SLIDE[k] - hip) * top), y];
     };
-    const sl = off(at("sl"));
-    const sr = off(at("sr"));
-    const head = off(at("head"));
-    const lm: LM[] = Array.from({ length: 33 }, () => norm(...head));
-    const put = (i: number, p: [number, number]) => (lm[i] = norm(...p));
-    put(11, sl);
-    put(12, sr);
-    put(13, elbow(sl, t > 1.25 ? 0.55 : -0.15));
-    put(14, elbow(sr, t < 1.25 ? -0.55 : -0.15));
-    [15, 17, 19, 21, 16, 18, 20, 22].forEach((i) => put(i, hand));
-    put(23, off(at("hl")));
-    put(24, off(at("hr")));
-    put(25, off(at("kl")));
-    put(26, off(at("kr")));
-    [27, 29, 31].forEach((i) => put(i, at("al")));
-    [28, 30, 32].forEach((i) => put(i, at("ar")));
-    const a = (at("club")[0] * Math.PI) / 180;
-    path.push({ ...norm(hand[0] - Math.sin(a) * 79, hand[1] - Math.cos(a) * 79), conf: 1 });
+    const lm: LM[] = Array.from({ length: 33 }, () => norm(...seen(g.head)));
+    const put = (at: number[], v: V) => at.forEach((i) => (lm[i] = norm(...seen(v))));
+    put([11], g.ls);
+    put([12], g.rs);
+    put([13], g.le);
+    put([14], g.re);
+    put([15, 17, 19, 21, 16, 18, 20, 22], g.hand);
+    put([23], g.lh);
+    put([24], g.rh);
+    put([25], g.lk);
+    put([26], g.rk);
+    put([27, 29, 31], g.la);
+    put([28, 30, 32], g.ra);
+    // The club goes with the hands, whole.
+    const slid = seen(g.hand)[0] - g.hand[0];
+    path.push({ ...norm(g.tip[0] + slid, g.tip[1]), conf: 1 });
     return lm;
   });
   return {

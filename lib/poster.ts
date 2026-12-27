@@ -1,4 +1,5 @@
 // The swing as a picture to keep: the same lines as on screen, drawn large on one sheet.
+import { figure, RIM } from "./figure";
 import { around, type Body, type P, type Plate } from "./plate";
 
 const W = 1080, H = 1350, M = 72;
@@ -15,33 +16,25 @@ export function fit(box: Plate["box"], x: number, y: number, w: number, h: numbe
   return { k, at: ([a, b]: P): P => [a * k + dx, b * k + dy] };
 }
 
-function figure(c: CanvasRenderingContext2D, body: Body, k: number, at: (p: P) => P) {
-  const line = (l: P[], w: number, col: string) => {
-    c.strokeStyle = col;
-    c.lineWidth = w * k;
-    c.beginPath();
-    l.map(at).forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
-    c.stroke();
+function golfer(c: CanvasRenderingContext2D, body: Body, k: number, at: (p: P) => P) {
+  const shapes = figure(body);
+  c.save();
+  c.translate(...at([0, 0]));
+  c.scale(k, k);
+  c.lineJoin = "round";
+  const rim = (d: string, w: number) => {
+    c.fillStyle = c.strokeStyle = GROUND;
+    c.lineWidth = w;
+    c.stroke(new Path2D(d));
+    c.fill(new Path2D(d));
   };
-  // A rim of ground first, so the lines behind stop short of the body.
-  for (const l of [...body.limbs, ...(body.guess ?? []), ...body.arms]) line(l, 0.082, GROUND);
-  line([...body.torso, body.torso[0]], 0.092, GROUND);
-  line([body.head, body.head], 0.156, GROUND);
-  for (const l of body.guess ?? []) line(l, 0.05, PALE);
-  for (const l of body.limbs) line(l, 0.05, INK);
-  c.fillStyle = INK;
-  c.beginPath();
-  body.torso.map(at).forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
-  c.closePath();
-  c.fill();
-  c.strokeStyle = INK;
-  c.lineWidth = 0.06 * k;
-  c.stroke();
-  c.beginPath();
-  c.arc(...at(body.head), 0.062 * k, 0, 7);
-  c.fill();
-  for (const l of body.arms) line(l, 0.062, GROUND);
-  for (const l of body.arms) line(l, 0.036, INK);
+  rim(shapes.map((s) => s.d).join(""), 2 * RIM);
+  for (const s of shapes) {
+    if (s.rim) rim(s.rim, RIM);
+    c.fillStyle = s.guess ? PALE : INK;
+    c.fill(new Path2D(s.d));
+  }
+  c.restore();
 }
 
 export async function drawPoster(plate: Plate, moment: number, words: PosterWords, behind?: Plate | null): Promise<Blob> {
@@ -66,7 +59,7 @@ export async function drawPoster(plate: Plate, moment: number, words: PosterWord
     c.stroke();
   }
   const body = plate.at(moment)?.body;
-  if (body) figure(c, body, k, at);
+  if (body) golfer(c, body, k, at);
   if (plate.strike) {
     c.strokeStyle = MARK;
     c.lineWidth = 0.016 * k;
