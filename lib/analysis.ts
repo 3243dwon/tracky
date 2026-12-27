@@ -173,6 +173,19 @@ export function detectPhases(frames: Frame[]): Phases {
   return { address, top, impact, finish };
 }
 
+/** The two frames, from setting up to the strike, with the head furthest apart along `axis`, in order. */
+export function headEnds(frames: Frame[], phases: Phases, axis: "x" | "y"): [number, number] | null {
+  let lo = -1;
+  let hi = -1;
+  for (let i = phases.address; i <= phases.impact; i++) {
+    const v = frames[i]?.[NOSE][axis];
+    if (v === undefined) continue;
+    if (lo < 0 || v < frames[lo]![NOSE][axis]) lo = i;
+    if (hi < 0 || v > frames[hi]![NOSE][axis]) hi = i;
+  }
+  return lo < 0 ? null : [Math.min(lo, hi), Math.max(lo, hi)];
+}
+
 export function computeMetrics(frames: Frame[], phases: Phases, fps: number): Metrics {
   const a = nearest(frames, phases.address);
   const t = nearest(frames, phases.top);
@@ -192,17 +205,12 @@ export function computeMetrics(frames: Frame[], phases: Phases, fps: number): Me
   const hipSwayBack = ((hipx(t) - hipx(a)) * tgt) / scale * 100;
   const hipSlideImpact = ((hipx(im) - hipx(a)) * tgt) / scale * 100;
 
-  const noseA = a[NOSE];
-  const dxs: number[] = [], dys: number[] = [];
-  for (let i = phases.address; i <= phases.impact; i++) {
-    const fr = frames[i];
-    if (!fr) continue;
-    dxs.push(fr[NOSE].x - noseA.x);
-    dys.push(fr[NOSE].y - noseA.y);
-  }
-  const range = (arr: number[]) => (arr.length ? Math.max(...arr) - Math.min(...arr) : 0);
-  const headSway = (range(dxs) / scale) * 100;
-  const headVert = (range(dys) / scale) * 100;
+  const travel = (axis: "x" | "y") => {
+    const e = headEnds(frames, phases, axis);
+    return e ? (Math.abs(frames[e[0]]![NOSE][axis] - frames[e[1]]![NOSE][axis]) / scale) * 100 : 0;
+  };
+  const headSway = travel("x");
+  const headVert = travel("y");
 
   const backS = (phases.top - phases.address) / fps;
   const downS = (phases.impact - phases.top) / fps;

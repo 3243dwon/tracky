@@ -114,7 +114,8 @@ export function placeTurns(
 /**
  * Whether the hands were out of sight in a part the timing hangs on: setting off, or anywhere from
  * the top to the strike. A long hole there moves the moment itself, and the tempo with it. The
- * middle of the backswing times nothing, so a hole there does no harm.
+ * middle of the backswing times nothing, so a hole there does no harm. A hole that hides the strike
+ * makes the hands look lowest just before it, so the watch goes on for a while past the strike.
  */
 export function blind(hands: Hand[], { address, top, impact }: Turns): boolean {
   const seen = hands.filter(known).map((h) => h.t);
@@ -123,7 +124,7 @@ export function blind(hands: Hand[], { address, top, impact }: Turns): boolean {
   const long = Math.max(1.9 * step, 0.25 * (impact - top));
   const matters = [
     [address - 1.5 * step, address + 0.35 * (top - address)],
-    [top - 0.25 * (impact - top) - step, impact + 1.5 * step],
+    [top - 0.25 * (impact - top) - step, impact + 0.5 * (impact - top) + 1.5 * step],
   ];
   return seen.slice(1).some((b, i) => b - seen[i] > long && matters.some(([from, to]) => b > from && seen[i] < to));
 }

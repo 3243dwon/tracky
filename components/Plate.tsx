@@ -82,29 +82,18 @@ export function Mini({ analysis, track, club }: { analysis: Analysis; track: Tra
 /** A number that can be pointed at on the body. */
 export type Mark = "tempo" | "sway" | "lift";
 
-/** The two moments, between setting up and the strike, when the head was furthest apart one way. */
-export function extremes(plate: PlateData, impact: number, axis: 0 | 1) {
-  const seen = plate.flashes.flatMap(({ t }) => {
-    const b = t <= impact ? plate.at(t)?.body : null;
-    return b ? [{ t, b }] : [];
-  });
-  if (!seen.length) return null;
-  const by = (sign: number) => seen.reduce((m, v) => (sign * v.b.head[axis] > sign * m.b.head[axis] ? v : m));
-  const [from, to] = [by(1), by(-1)].sort((a, b) => a.t - b.t);
-  return { from: from.b, to: to.b };
-}
-
 /** How far the head went: the body at both ends of it, with a bar between. */
-function Travel({ plate, impact, axis }: { plate: PlateData; impact: number; axis: 0 | 1 }) {
-  const e = useMemo(() => extremes(plate, impact, axis), [plate, impact, axis]);
+function Travel({ plate, show, sample }: { plate: PlateData; show: "sway" | "lift"; sample?: boolean }) {
+  const e = plate.ends?.[show];
   if (!e) return null;
-  const [a, b] = [e.from.head, e.to.head];
+  const axis = show === "lift";
+  const [a, b] = [e[0].head, e[1].head];
   const edge = Math.min(a[1], b[1]) - 0.13;
   const side = Math.max(a[0], b[0]) + 0.16;
   return (
     <>
-      <Figure body={e.from} className="ghost" />
-      <Figure body={e.to} />
+      <Figure body={e[0]} className="ghost" sample={sample} />
+      <Figure body={e[1]} sample={sample} />
       <path className="plumb" d={axis ? `M${a[0]} ${a[1]}H${side}M${b[0]} ${b[1]}H${side}` : `M${a[0]} ${edge}V${a[1]}M${b[0]} ${edge}V${b[1]}`} />
       <path className="measure" d={axis ? `M${side} ${a[1]}V${b[1]}` : `M${a[0]} ${edge}H${b[0]}`} />
     </>
@@ -306,7 +295,7 @@ export function Sheet({ plate, times, note, rival, show, sample, onMove }: { sam
         )}
         {!compare && <Hang plate={plate} />}
         {compare ? (
-          <Travel plate={plate} impact={impact} axis={show === "lift" ? 1 : 0} />
+          <Travel plate={plate} show={show} sample={sample} />
         ) : (
           <>
             <g className="wake">

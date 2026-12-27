@@ -2,7 +2,7 @@
 import { figure, IRON, RIM } from "./figure";
 import { trace, type P, type Plate } from "./plate";
 
-const GROUND = "#e4ebe5", INK = "#10231a", FAINT = "#7f9788", PALE = "#a9bbae", MARK = "#ff4b1f";
+const GROUND = "#e4ebe5", INK = "#10231a", FAINT = "#5f7a69", PALE = "#a9bbae", MARK = "#ff4b1f";
 const d = (l: P[]) => "M" + l.map(([x, y]) => `${x.toFixed(3)} ${y.toFixed(3)}`).join("L");
 
 export function sheet(plate: Plate, moment: number): string {
@@ -27,7 +27,7 @@ export function sheet(plate: Plate, moment: number): string {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${(w * 1000).toFixed(0)}" height="${(h * 1000).toFixed(0)}" viewBox="${x} ${y} ${w} ${h}" stroke-linecap="round" stroke-linejoin="round">` +
     tips(false) +
-    path(trace(plate), 0.005, INK) +
+    path(trace(plate), 0.007, INK) +
     tips(true) +
     golfer +
     (plate.strike ? club(plate.strike.line) : "") +

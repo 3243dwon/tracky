@@ -3,7 +3,7 @@ import { figure, IRON, RIM } from "./figure";
 import { around, trace, type Body, type P, type Plate } from "./plate";
 
 const W = 1080, H = 1350, M = 72;
-const GROUND = "#e4ebe5", INK = "#10231a", QUIET = "#45574d", FAINT = "#7f9788", PALE = "#a9bbae", THEIRS = "#bccabf", MARK = "#ff4b1f";
+const GROUND = "#e4ebe5", INK = "#10231a", QUIET = "#45574d", FAINT = "#5f7a69", PALE = "#a9bbae", THEIRS = "#bccabf", MARK = "#ff4b1f";
 const FACE = '"Schibsted Grotesk Variable", system-ui, "PingFang SC", "Noto Sans SC", sans-serif';
 
 export type PosterWords = { big: string; small: string; foot: string };
@@ -57,7 +57,7 @@ export async function drawPoster(plate: Plate, moment: number, words: PosterWord
     c.fill();
   }
   c.strokeStyle = INK;
-  c.lineWidth = 0.005 * k;
+  c.lineWidth = 0.007 * k;
   for (const [a, b] of trace(plate)) {
     c.beginPath();
     c.moveTo(...at(a));

@@ -1,7 +1,7 @@
 // The swing as one multi-flash photograph: the camera stays open, a light fires at even
 // steps, and every flash leaves one line where the club was. Even steps in time mean the
 // gaps between lines are speed, which is the whole reason to draw it.
-import { L_ANK, L_HIP, L_SH, L_WRIST, NOSE, R_ANK, R_HIP, R_SH, R_WRIST, type Analysis, type Frame, type LM } from "./analysis";
+import { headEnds, L_ANK, L_HIP, L_SH, L_WRIST, NOSE, R_ANK, R_HIP, R_SH, R_WRIST, type Analysis, type Frame, type LM } from "./analysis";
 
 export type P = [number, number];
 /** A body in units of its own height: feet at y = 0, up is negative. */
@@ -19,6 +19,8 @@ export type Plate = {
   strike: Flash | null;
   box: { x: number; y: number; w: number; h: number };
   at: (t: number) => { body: Body; line: [P, P] | null } | null;
+  /** the body at the two frames that the head's travel was measured between, sideways and up */
+  ends?: { sway: [Body, Body] | null; lift: [Body, Body] | null };
 };
 export type Track = { frames: Frame[]; times: number[]; width: number; height: number };
 
@@ -274,10 +276,15 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
   const inside = seen.filter((i) => times[i] >= address && times[i] <= finish);
   const when = pretend ? evenly(address, finish) : inside.map((i) => times[i]);
   const steps = inside.slice(1).map((i, k) => times[i] - times[inside[k]]).sort((x, y) => x - y);
-  return develop(at, a.times, when, inside.map((i) => times[i]), {
+  const ends = (axis: "x" | "y"): [Body, Body] | null => {
+    const e = headEnds(frames, a.phases, axis)?.map((i) => at(times[i])?.body);
+    return e?.[0] && e[1] ? [e[0], e[1]] : null;
+  };
+  const plate = develop(at, a.times, when, inside.map((i) => times[i]), {
     step: pretend ? LIVE_STEP : (steps[Math.floor(steps.length / 2)] ?? 0),
     of: pretend ? "pretend" : useClub ? "club" : "arms",
   });
+  return { ...plate, ends: { sway: ends("x"), lift: ends("y") } };
 }
 
 export type Marks = { address: number; top: number; impact: number; finish: number };

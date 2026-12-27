@@ -119,11 +119,11 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
 .body .flesh.flesh { fill: var(--flesh); stroke: none; }
 .body .flesh.guess { fill: #a9bbae; }
 .body .cut.cut { fill: var(--ground); stroke: var(--ground); }
-svg .orbit path { stroke: #819b8a; stroke-width: 0.004; }
-svg .orbit .down path:first-child { stroke-width: 0.005; opacity: 0.68; }
-svg .orbit .dots { stroke-width: 0.013; }
+svg .orbit path { stroke: #5f7a69; stroke-width: 0.004; }
+svg .orbit .down path:first-child { stroke-width: 0.007; opacity: 0.8; }
+svg .orbit .dots { stroke-width: 0.015; }
 svg .orbit .down path { stroke: var(--ink); }
-svg .orbit .down .dots { stroke-width: 0.018; }
+svg .orbit .down .dots { stroke-width: 0.022; }
 svg .club .cut { stroke: var(--ground); }
 svg .club path.iron, svg .club circle { fill: var(--ink); stroke: none; }
 svg .orbit circle.contact, svg .club path.iron.contact { fill: var(--mark); }

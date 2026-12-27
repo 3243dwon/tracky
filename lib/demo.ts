@@ -14,15 +14,14 @@ const HIP = [10, 5, 4];
 const SLIDE = [28.3, 15.4, 11.9];
 const HIP_SLIDE = [14, 6, 5];
 
-export function demoAnalyses(): Analysis[] {
+export function demoAnalyses(fps = 30): Analysis[] {
   const gauss = (t: number, c: number, s: number) => Math.exp(-(((t - c) / s) ** 2));
-  const n = 96;
-  const fps = 30;
+  const n = Math.round(3.2 * fps);
   const t = Array.from({ length: n }, (_, i) => i / fps);
   const variants = [
-    { back: BACK[0], down: DOWN[0], sway: SWAY[0], vert: 4, peak: 3.07 },
+    { back: BACK[0], down: DOWN[0], sway: SWAY[0], vert: 5, peak: 3.07 },
     { back: BACK[1], down: DOWN[1], sway: SWAY[1], vert: 5, peak: 3.25 },
-    { back: BACK[2], down: DOWN[2], sway: SWAY[2], vert: 4, peak: 2.87 },
+    { back: BACK[2], down: DOWN[2], sway: SWAY[2], vert: 5, peak: 2.87 },
   ];
   return variants.map((d) => {
     const top = START + d.back;
@@ -79,11 +78,11 @@ type V = [number, number, number];
 const KEY_T = [0, 0.3, 0.5, 0.83, 0.93, 1.03, 1.1, 1.16, 1.22, 1.3, 1.45, 1.73];
 const KEYS = {
   arm: [0, -34, -82, -148, -132, -91, -48, 4, 44, 84, 131, 158], // round the swing plane, degrees
-  club: [0, -42, -140, -262, -267, -214, -114, 0, 78, 165, 245, 300], // it hangs back as the arms start down
+  club: [0, -42, -140, -262, -240, -182, -108, 0, 78, 165, 245, 300], // it hangs back as the arms start down
   chest: [0, 30, 62, 94, 86, 56, 20, -18, -46, -72, -98, -118], // turn away from the target
   hips: [0, 10, 26, 46, 38, 12, -14, -36, -54, -68, -84, -98],
   across: [0, -1, -2, -1, 3, 7, 10, 12, 13, 15, 17, 18], // the hips, along the target line
-  up: [0, 0, -1, -1, -4, -5, -4, -3, 0, 3, 5, 5],
+  up: [0, 0, -1, -1, -4, -5, -4, -3, -1, 0, 0, 0],
   bend: [30, 30, 30, 29, 31, 32, 31, 28, 24, 18, 9, 2], // the spine, towards the ball
   lean: [4, 4, 3, 2, 5, 9, 12, 14, 14, 12, 8, 4], // the spine, away from the target
   heel: [0, 0, 0, 0, 0, 1, 3, 6, 9, 12, 15, 16],
@@ -125,12 +124,21 @@ function golfer(t: number) {
   const reach = go(chest, around([0, -0.8, 0.6], arm), 58);
   const held = (s: V) => go(s, unit(go(reach, s, -1)), ARM);
   const through = Math.min(1, Math.max(0, (arm - 20) / 50));
-  const hand = go(go([0, 0, 0], held(ls), 1 - through), held(rs), through);
+  let hand = go(go([0, 0, 0], held(ls), 1 - through), held(rs), through);
+  // Both hands are on the club, so it can be no further away than the shorter reach allows.
+  for (let n = 0; n < 8; n++)
+    for (const s of [ls, rs]) {
+      const way = go(hand, s, -1);
+      if (Math.hypot(...way) > 57.9) hand = go(s, unit(way), 57.9);
+    }
   const tip = go(hand, around([0, -0.88, 0.47], k("club")), SHAFT);
 
   // The elbows point down, except at the ball, where they point at the camera and hardly show.
   const low = Math.min(1, Math.abs(arm) / 60);
-  const [la, ra]: V[] = [[25, 7, 0], [-27 + heel * 0.35, 7 + heel, heel * 0.4]];
+  const la: V = [25, 7, 0];
+  let ra: V = [-27 + heel * 0.35, 7 + heel, heel * 0.4];
+  const leg = go(ra, rh, -1);
+  if (Math.hypot(...leg) > 85.9) ra = go(rh, unit(leg), 85.9);
   return {
     head: go(go(chest, unit([spine[0], spine[1], spine[2] * 0.8]), 25), [0, 0, 3]),
     ls, rs, lh, rh, la, ra, hand, tip,

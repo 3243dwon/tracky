@@ -65,10 +65,10 @@ Each cell is the average and the worst distance from the true ratio:
 
 | Swing | Video, 30 a second | Video, 60 | Live camera, 15 | Live camera, 30 |
 |---|---|---|---|---|
-| Usual, 2.4 to 3.1 | 0.07, 0.22 | 0.09, 0.24 | 0.06, 0.17 | 0.08, 0.26 |
-| Quick, 1.5 | 0.11, 0.18 | 0.06, 0.08 | 0.19, 0.26 | 0.11, 0.19 |
-| Slow, 3.7 | 0.19, 0.37 | 0.12, 0.19 | 0.22, 0.34 | 0.17, 0.34 |
-| Pause at the top | 0.15, 0.24 | 0.16, 0.23 | 0.07, 0.17 | 0.12, 0.22 |
+| Usual, 2.4 to 3.1 | 0.06, 0.18 | 0.10, 0.26 | 0.06, 0.20 | 0.07, 0.22 |
+| Quick, 1.5 | 0.09, 0.17 | 0.04, 0.07 | 0.18, 0.24 | 0.10, 0.18 |
+| Slow, 3.7 | 0.23, 0.39 | 0.17, 0.39 | 0.25, 0.37 | 0.18, 0.36 |
+| Pause at the top | 0.17, 0.25 | 0.18, 0.27 | 0.08, 0.21 | 0.15, 0.24 |
 
 Quick swings read a little slow, most of all on a slow camera. A wait at the top counts as
 backswing. Because a reading can be a few tenths out, a tempo just outside the smooth range is

@@ -99,6 +99,22 @@ describe("losing sight of the hands", () => {
     expect(caught).toHaveLength(1);
     expect(Math.abs(caught[0].analysis.metrics.tempoRatio - 2.5)).toBeLessThan(0.3);
   });
+  it("never gives a confident wrong tempo, wherever the hands go missing and for however long", () => {
+    // Losing the strike itself makes the hands look lowest just before it.
+    const at60 = (from: number, n: number) => film(0, 60, (f, k) => (k - 60 >= from && k - 60 < from + n ? null : f)).caught[0]?.analysis;
+    const b = demoBody(0, 60);
+    const video = (from: number, n: number) =>
+      analyzeSwing(b.frames.map((f, i) => (i >= from && i < from + n ? null : f)), 60, undefined, b.width / b.height);
+    expect(at60(94, 9)).toBeUndefined();
+    const [live, clean] = [at60(0, 0)!.metrics.tempoRatio, video(0, 0).metrics.tempoRatio];
+    for (const n of [1, 3, 6, 9, 13, 17])
+      for (let from = 24; from < 125; from++) {
+        const got = at60(from, n);
+        if (got) expect(Math.abs(got.metrics.tempoRatio / live - 1), `camera, ${n} from ${from}`).toBeLessThan(0.17);
+        const v = video(from, n);
+        if (v.quality.confidence !== "low") expect(Math.abs(v.metrics.tempoRatio / clean - 1), `video, ${n} from ${from}`).toBeLessThan(0.17);
+      }
+  });
   it("calls a video reading rough for the same reason", () => {
     const b = demoBody(0, 30);
     const read = (from: number, n: number) =>

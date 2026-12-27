@@ -20,7 +20,7 @@ import Shift from "./Shift";
 type Body = Pick<Extraction, "frames" | "times" | "width" | "height">;
 type Last = { meta: SavedMeta; analysis: Analysis; club: ClubAnalysis | null; body: Body };
 
-const SAMPLE = demoAnalyses()[0];
+const SAMPLE = demoAnalyses(60)[0];
 const FLASHES = 60; // a second, on the sample
 const SAMPLE_BODY = (() => {
   const b = demoBody(0, FLASHES);
@@ -71,7 +71,7 @@ export default function Home({
   // Until the library answers, this is the page a first visitor gets, so it is also the HTML.
   let line = t("It's over in 1.2\u00a0seconds.", "一杆只有 1.2 秒。");
   let lead = t(
-    "A golf swing is too fast to feel and too fast to see. Swing at your camera and see it held still. Film a real one, and Tracky finds the one thing to fix.",
+    "Too fast to feel, too fast to see. Swing at your camera and see it held still, or film a real one and Tracky finds the one thing to fix.",
     "高尔夫挥杆快到感觉不到，也看不清。对着镜头挥一杆，就能看到它定格。拍一段真正的击球，Tracky 帮你找出最该改的一件事。"
   );
   let drill: string | null = null;
@@ -122,7 +122,7 @@ export default function Home({
               </>
             )}
           </div>
-          {!last && <p className="note">{t("No club needed. It runs in your browser, and nothing you film is uploaded.", "不需要球杆。全程在浏览器里运行，拍到的画面绝不上传。")}</p>}
+          {!last && <p className="note">{t("No club needed. Your video stays in your browser.", "不需要球杆。全程在浏览器里运行，拍到的画面绝不上传。")}</p>}
         </div>
         {last ? (
           <Plate key={last.meta.id} analysis={last.analysis} track={last.body} club={last.club} />
@@ -171,7 +171,7 @@ function OneThing({ onSample }: { onSample: () => void }) {
   if (!fault) return null;
   return (
     <section className="sec one">
-      <Shift analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} />
+      <Shift sample analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} />
       <div>
         <h2>{t("One finding comes first.", "先说最要紧的一件。")}</h2>
         <p className="lead" style={{ marginTop: 20 }}>

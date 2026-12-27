@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { computeMetrics, squared } from "./analysis";
 import { demoAnalyses, demoBody } from "./demo";
 import { handPace, makePlate, trace } from "./plate";
 
@@ -23,6 +24,21 @@ describe("makePlate", () => {
       return l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0) / (l.length - 1);
     };
     expect(gap("down")).toBeGreaterThan(2 * gap("back"));
+  });
+
+  it("draws the head's travel from the two frames it was measured between, club or no club", () => {
+    for (const fps of [30, 60]) {
+      const b = demoBody(0, fps);
+      const at = demoAnalyses(fps)[0];
+      const src = { ...b, times: b.frames.map((_, i) => i / fps) };
+      const m = computeMetrics(squared(b.frames, b.width / b.height), at.phases, fps);
+      const path = b.club.path.map((p, i) => (Math.abs(i / fps - at.times.top) < 0.12 ? null : p));
+      const [f, g] = makePlate(at, src, path)!.ends!.sway!;
+      // The picture's unit is the height to the crown, the measurement's is to the nose.
+      expect(Math.abs(f.head[0] - g.head[0]) * 108).toBeCloseTo(m.headSwayPct, 0);
+      expect(m.headSwayPct).toBeCloseTo(at.metrics.headSwayPct, 0);
+      expect(m.headVertPct.toFixed(0)).toBe(at.metrics.headVertPct.toFixed(0));
+    }
   });
 
   it("marks the shaft on the way down only, shrinking to nothing at the ball", () => {

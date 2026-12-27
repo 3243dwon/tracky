@@ -5,16 +5,16 @@ import type { Analysis } from "@/lib/analysis";
 import type { ClubAnalysis } from "@/lib/club";
 import { makePlate, type Track } from "@/lib/plate";
 import { useLang } from "./Lang";
-import { extremes, Figure } from "./Plate";
+import { Figure } from "./Plate";
 
 /** How far the head moved: the body at both ends of it, the earlier one behind, and the gap between them. */
-export default function Shift({ analysis: a, track, club }: { analysis: Analysis; track: Track; club: ClubAnalysis | null }) {
+export default function Shift({ analysis: a, track, club, sample }: { sample?: boolean; analysis: Analysis; track: Track; club: ClubAnalysis | null }) {
   const { t } = useLang();
   const plate = useMemo(() => makePlate(a, track, club?.path ?? null), [a, track, club]);
-  // The same two moments that the percentage is measured between.
-  const e = plate && extremes(plate, a.times.impact, 0);
+  // The same two frames that the percentage is measured between.
+  const e = plate?.ends?.sway;
   if (!e) return null;
-  const { from, to } = e;
+  const [from, to] = e;
   const [x0, x1] = [from.head[0], to.head[0]];
   const pts = [from, to].flatMap((b) => [b.head, ...b.torso, ...b.arms.flat(), ...b.limbs.flat(), ...(b.guess ?? []).flat()]);
   const xs = pts.map((p) => p[0]);
@@ -28,8 +28,8 @@ export default function Shift({ analysis: a, track, club }: { analysis: Analysis
       role="img"
       aria-label={t(`The head at the two ends of its travel, ${pct}% of body height apart`, `头部移动的两端，相差身高的 ${pct}%`)}
     >
-      <Figure body={from} className="ghost" />
-      <Figure body={to} />
+      <Figure body={from} className="ghost" sample={sample} />
+      <Figure body={to} sample={sample} />
       <path className="plumb" d={`M${x0} ${top}V0.03M${x1} ${top}V0.03`} />
       <path className="measure" d={`M${x1} ${top}H${x0}`} />
       <text x={Math.max(x0, x1) + 0.03} y={top + 0.015}>
