@@ -35,7 +35,7 @@ export default function PlaneCard({
 }) {
   const { t, bi } = useLang();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const plane = useMemo(() => analyzePlane(frames, club.path, phases), [frames, club, phases]);
+  const plane = useMemo(() => analyzePlane(frames, club.path, phases, width / height), [frames, club, phases, width, height]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

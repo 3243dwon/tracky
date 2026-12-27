@@ -13,7 +13,7 @@ const eslintConfig = [
   // Generated / build output — never lint these (next-env.d.ts is regenerated
   // every build; coverage/ is vitest output).
   {
-    ignores: [
+    ignores: ["public/engine/**", 
       ".next/**",
       "node_modules/**",
       "out/**",

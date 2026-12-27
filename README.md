@@ -57,22 +57,25 @@ Cloudflare Turnstile to check the request comes from a person; Turnstile is neve
 loaded for a player who has not asked for coaching. Without that, nothing is uploaded.
 
 ## Look
-Ink on white, Schibsted Grotesk only, five fixed text sizes plus one very large line, open
-sections on one left edge, no card boxes. Rules to keep:
+Pale green ground, deep green ink, Schibsted Grotesk only, five fixed text sizes plus one very
+large line, open sections on one left edge, no card boxes. Rules to keep:
+- **The picture is the swing, as one multi-flash photograph** (`lib/plate.ts`): one line for
+  every tracked moment, evenly spaced in time, so wide gaps are speed. It is only ever drawn
+  from tracked positions. When the club can't be traced the lines are the arms, and it says so.
 - **Say the finding first.** "You slide off the ball.", then the drill, then the evidence.
   With no fault the tempo is the headline; on a rough track it is "Too rough to call."
-- **The picture is the swing.** The row of figures is the tracked body, each standing at the
-  moment it happened (`lib/strip.ts`). The sample's body is made up and says so.
-- **Orange means the strike or the live point.** It is a line or a fill, never text. Grades
-  and chart lines read by shape and words, not by colour.
-- **One thing at a time.** One fault gets the top of the page. Numbers you would only look up
-  are folded under "The rest of it".
-- **Short words.** Drills are something to do with an object, in two sentences at most.
+- **Orange means the strike or the live point.** It is a line or a fill, never text.
+- **One thing at a time.** Numbers you would only look up are folded under "The rest of it".
+- **The sample is made up and says so.** Its stated sway is checked against its own drawn body.
+
+The link preview, `app/opengraph-image.png`, is a screenshot of the opening. Retake it when
+that screen changes.
 
 ## Stack
 - **Next.js 15** (App Router, TypeScript) + React 19 — deploys to Vercel; the
   only server code is AI coaching (`app/api/coach/`) and the entitlement read
-- **@mediapipe/tasks-vision** Pose Landmarker (WASM + model from CDN; GPU delegate
+- **@mediapipe/tasks-vision** Pose Landmarker (WASM served from this site by
+  `scripts/engine.mjs`, model from Google; GPU delegate
   with a timeout fallback to CPU, because GPU init can hang on some iOS GPUs)
 - **@anthropic-ai/sdk** — AI coaching only
 - Analysis: `lib/analysis.ts` · club path: `lib/club.ts` · plane: `lib/plane.ts` ·

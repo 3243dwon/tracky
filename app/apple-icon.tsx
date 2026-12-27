@@ -10,7 +10,7 @@ export default function AppleIcon() {
     (
       <div style={{ width: "100%", height: "100%", display: "flex" }}>
         <svg width="180" height="180" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect width="64" height="64" fill="#111" />
+          <rect width="64" height="64" fill="#10231a" />
           <path d="M42 46C20 44 10 28 20 16C27 8 40 9 47 18" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
           <circle cx="42" cy="46" r="7" fill="#ff4b1f" />
         </svg>

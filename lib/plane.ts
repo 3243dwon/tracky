@@ -12,7 +12,7 @@
 // Honest 2D limits hold (one camera reads the shaft line, not the clubface), so the
 // magnitude is experimental and the caller shows it only for DTL clips. Pure +
 // deterministic ⇒ unit-tested.
-import { L_WRIST, R_WRIST, NOSE, L_ANK, R_ANK } from "./analysis";
+import { squared, L_WRIST, R_WRIST, NOSE, L_ANK, R_ANK } from "./analysis";
 import type { Frame, Phases } from "./analysis";
 import type { ClubPoint } from "./club";
 
@@ -72,7 +72,9 @@ function extend(a: Pt, b: Pt): Line {
   return { x1: a.x - dx * EXT, y1: a.y - dy * EXT, x2: b.x + dx * EXT, y2: b.y + dy * EXT };
 }
 
-export function analyzePlane(frames: Frame[], path: ClubPoint[], phases: Phases): PlaneAnalysis | null {
+export function analyzePlane(rawFrames: Frame[], rawPath: ClubPoint[], phases: Phases, aspect = 1): PlaneAnalysis | null {
+  const frames = squared(rawFrames, aspect);
+  const path = rawPath.map((p) => p && { ...p, x: p.x * aspect });
   const addr = nearestFrame(frames, phases.address);
   const topF = nearestFrame(frames, phases.top);
   if (!addr || !topF) return null;
@@ -109,5 +111,7 @@ export function analyzePlane(frames: Frame[], path: ClubPoint[], phases: Phases)
   const verdict: PlaneVerdict =
     Math.abs(gapPct) < PLANE_ON_THRESH ? "on" : gapPct > 0 ? "out" : "in";
 
-  return { ok: true, ball, idealLine, topShaft, gapPct, verdict };
+  // Drawn over the picture, so back to shares of its width.
+  const back = (l: Line): Line => ({ ...l, x1: l.x1 / aspect, x2: l.x2 / aspect });
+  return { ok: true, ball: { x: ball.x / aspect, y: ball.y }, idealLine: back(idealLine), topShaft: back(topShaft), gapPct, verdict };
 }

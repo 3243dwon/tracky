@@ -25,7 +25,7 @@ import SequenceCard from "./SequenceCard";
 import { BigLine, PHASE_NAME } from "./BigLine";
 import SpeedChart from "./SpeedChart";
 import StillPlayer from "./StillPlayer";
-import SwingStrip from "./SwingStrip";
+import Plate from "./Plate";
 
 const CLUBS: { key: Club; en: string; zh: string }[] = [
   { key: "driver", en: "Driver", zh: "木杆" },
@@ -131,10 +131,10 @@ export default function Results({
 
   return (
     <>
-      <div className="head">
+      <div className="head hero">
         {nav}
         {swings.length > 1 && (
-          <div className="row" role="group" aria-label={t("Swing", "第几次")}>
+          <div className="row which" role="group" aria-label={t("Swing", "第几次")}>
             {swings.map((s, i) => (
               <button key={s.id} className={i === sel ? "chip on" : "chip"} aria-pressed={i === sel} onClick={() => onSel(i)}>
                 {t(`Swing ${i + 1}`, `第 ${i + 1} 次`)}
@@ -147,12 +147,12 @@ export default function Results({
           <BigLine text={bi(headline(a, topFault))} />
           <p className="lead">{finding}</p>
         </div>
-        <SwingStrip
+        <Plate
           key={cur.id}
           analysis={a}
-          extraction={cur.extraction}
+          track={cur.extraction}
           club={club}
-          note={cur.demo ? t("A made-up swing, not a real person.", "编出来的示例，并非真人。") : undefined}
+          note={cur.demo ? t("This swing is made up.", "这一杆是编出来的。") : undefined}
         />
       </div>
 

@@ -1,13 +1,13 @@
-/* Tracky: ink on white, one typeface, and the swing itself as the only picture. Orange marks
-   the strike or the live point on a path. It is a line or a fill, never text or decoration. */
+/* Tracky: pale green, deep green ink, one typeface, and the swing itself as the only picture.
+   Orange marks the strike or the live point on a path: a line or a fill, never text. */
 
 :root {
-  --ground: #fff;
-  --wash: #f0f1f2;
-  --ink: #111;
-  --quiet: #54595e;
-  --line: #d9dcde;
-  --frame: #1c1f21;
+  --ground: #e4ebe5;
+  --wash: #d3ded5;
+  --ink: #10231a;
+  --quiet: #45574d;
+  --line: #bccabf;
+  --frame: #10231a;
   --mark: #ff4b1f;
   /* motion */
   --land: cubic-bezier(0.22, 1, 0.36, 1);
@@ -25,7 +25,7 @@ body {
   min-height: 100dvh;
   color: var(--ink);
   background: var(--ground);
-  font: 400 16px/24px "Schibsted Grotesk", system-ui, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
+  font: 400 16px/24px "Schibsted Grotesk Variable", system-ui, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }
@@ -87,16 +87,46 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
 .word { display: inline-block; animation: word 0.48s var(--rise) both; animation-delay: calc(var(--i) * 60ms); }
 @keyframes word { from { opacity: 0; transform: translateY(0.32em); } }
 
-/* the swing, as the row of bodies that were tracked, each where its moment fell */
-.strip { padding-top: clamp(28px, 5vh, 48px); }
-.strip svg { width: 100%; overflow: visible; }
-.strip g { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; animation: stand 0.24s var(--land) both; animation-delay: calc(var(--i) * 45ms); }
-.strip g.between { stroke: #a4a9ad; }
-.strip g.impact { stroke: var(--mark); }
-@keyframes stand { from { opacity: 0; } }
-.strip text { fill: var(--ink); font-size: 14px; }
-.strip text.b { font-weight: 600; }
-.strip .note { margin-top: 16px; }
+/* the swing as one photograph: a line for every flash, the body on top, the strike in orange */
+.plate { padding-top: 24px; }
+.plate > svg { width: 100%; max-height: min(max(62svh, 380px), 720px); overflow: visible; }
+.plate > svg path, .one path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+.plate .fan path { stroke-width: 0.0055; }
+.plate .fan .back { stroke: #7f9788; }
+.plate .fan .down { stroke: var(--ink); }
+.plate .fan .through { stroke: #7f9788; }
+.plate > svg .shaft { stroke-width: 0.012; }
+.plate > svg .strike, .one .strike { stroke: var(--mark); stroke-width: 0.016; }
+.plate .body .torso, .one .body .torso, .body circle { fill: var(--ink); }
+.plate .body .cut, .one .body .cut { stroke: var(--ground); }
+.one .ghost path:not(.cut) { stroke: #a9bbae; }
+.one .ghost circle, .one .ghost .torso.torso { fill: #a9bbae; }
+.scrub { display: flex; gap: 16px; margin-top: 16px; }
+.rail { flex: 1; }
+.rail input { display: block; margin: 0; }
+/* the ends of the thumb's travel sit 12px in, so the stops do too */
+.stops { position: relative; height: 40px; margin-inline: 12px; font-size: 12px; line-height: 18px; }
+.stops > span { position: absolute; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.stops > .address { transform: translateX(-12px); text-align: start; }
+.stops > .finish { transform: translateX(calc(-100% + 12px)); text-align: end; }
+.stops b, .stops span span { display: block; }
+.stops span span { color: var(--quiet); }
+.plate .note { margin-top: 12px; }
+@media (min-width: 960px) {
+  .hero { display: grid; grid-template-columns: 5fr 7fr; column-gap: 48px; align-items: center; }
+  .hero > nav, .hero > .which { grid-column: 1 / -1; }
+  .hero .big { font-size: clamp(48px, 6.4vw, 84px); }
+  .hero .finding { padding-top: 0; }
+  .hero .plate { padding-top: 0; }
+}
+.one svg { width: 100%; max-height: 560px; }
+.one text { font-size: 0.075px; font-weight: 600; fill: var(--ink); }
+.one .plumb { stroke-width: 0.004; stroke-dasharray: 0.012 0.016; }
+.one > div { margin-top: 32px; }
+@media (min-width: 960px) {
+  .one { display: grid; grid-template-columns: 5fr 7fr; column-gap: 72px; align-items: center; }
+  .one > div { margin-top: 0; }
+}
 
 /* how much of the clip has been read */
 .progress { height: 4px; margin-top: 48px; background: var(--line); border-radius: 4px; }
@@ -131,8 +161,8 @@ main { padding: 0 var(--gutter) 72px; }
 .height { display: flex; align-items: center; gap: 12px; }
 .height input[type="number"] { width: 72px; height: 44px; font-size: 20px; font-weight: 600; background: var(--wash); border: 1px solid var(--quiet); border-radius: var(--r); padding: 0 10px; }
 input[type="range"] { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; background: none; cursor: pointer; touch-action: pan-y; }
-input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: #a4a9ad; }
-input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: #a4a9ad; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: #8fa396; }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 4px; background: #8fa396; }
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -10px; border-radius: 50%; background: var(--ink); border: 0; }
 input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 0; }
 
@@ -236,6 +266,14 @@ details[open] > summary::after { content: "\2212"; }
 @media (min-width: 720px) { .terms { grid-template-columns: 1fr 1fr; } }
 .terms dt { font-weight: 600; }
 .terms dd { font-size: 14px; line-height: 21px; color: var(--quiet); margin-top: 4px; max-width: 56ch; }
+
+.plain > div { border-top: 1px solid var(--line); padding-block: 20px; }
+.plain > div:last-child { border-bottom: 1px solid var(--line); }
+.plain dt { font-size: 20px; line-height: 28px; font-weight: 600; }
+.plain dd { margin-top: 4px; max-width: 60ch; }
+@media (min-width: 640px) { .plain > div { display: grid; grid-template-columns: 160px 1fr; gap: 24px; } .plain dd { margin-top: 2px; } }
+.links { display: flex; gap: 24px; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; }
 
 footer { margin-top: var(--gap); padding-top: 20px; border-top: 1px solid var(--line); }
 

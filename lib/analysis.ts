@@ -77,6 +77,8 @@ export type Analysis = {
   sequence: SequenceAnalysis | null;
   xfactor: XFactor | null;
   quality: Quality;
+  /** measured with sideways and upright in the same unit; absent on swings saved before that */
+  square?: true;
 };
 
 function smooth(x: number[], k = 5): number[] {
@@ -503,7 +505,18 @@ export function swingQuality(frames: Frame[], phases: Phases, fps: number): Qual
   return { ok: true, confidence };
 }
 
-export function analyzeSwing(frames: Frame[], fps: number, times?: number[]): Analysis {
+/**
+ * MediaPipe gives x as a share of the picture's width and y as a share of its height, so on a
+ * portrait clip a sideways centimetre counts for 1.8 upright ones. Put both (and z, which
+ * follows x) in the same unit before measuring anything. `aspect` is width / height.
+ */
+export function squared(frames: Frame[], aspect: number): Frame[] {
+  if (aspect === 1) return frames;
+  return frames.map((f) => f && f.map((p) => ({ ...p, x: p.x * aspect, ...(p.z === undefined ? null : { z: p.z * aspect }) })));
+}
+
+export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect = 1): Analysis {
+  const frames = squared(raw, aspect);
   const det = frames.filter(Boolean).length;
   const phases = detectPhases(frames);
   const ts = times && times.length === frames.length ? times : frames.map((_, i) => i / fps);
@@ -527,5 +540,6 @@ export function analyzeSwing(frames: Frame[], fps: number, times?: number[]): An
     sequence,
     xfactor,
     quality: swingQuality(frames, phases, fps),
+    square: true,
   };
 }

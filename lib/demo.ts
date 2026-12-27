@@ -3,7 +3,14 @@
 import { flagFaults, type Analysis, type Frame, type LM } from "./analysis";
 import type { ClubAnalysis } from "./club";
 
+// Seconds back and down. The drawn body keeps to these, so the picture and the numbers agree.
+const BACK = [0.83, 0.9, 0.78];
+const DOWN = [0.33, 0.29, 0.33];
+const START = 0.47;
+const THROUGH = 0.57;
 const SWAY = [17, 9, 7];
+const HIP = [10, 5, 4];
+const SLIDE = [2577, 1217, 877]; // cm x 100 of upper-body slide that measures as SWAY on the sample body
 
 export function demoAnalyses(): Analysis[] {
   const gauss = (t: number, c: number, s: number) => Math.exp(-(((t - c) / s) ** 2));
@@ -11,23 +18,26 @@ export function demoAnalyses(): Analysis[] {
   const fps = 30;
   const t = Array.from({ length: n }, (_, i) => i / fps);
   const variants = [
-    { tempo: 2.7, back: 0.83, down: 0.31, sway: SWAY[0], vert: 4, peak: 2.6 },
-    { tempo: 3.1, back: 0.9, down: 0.29, sway: SWAY[1], vert: 5, peak: 2.45 },
-    { tempo: 2.4, back: 0.78, down: 0.33, sway: SWAY[2], vert: 4, peak: 2.75 },
+    { back: BACK[0], down: DOWN[0], sway: SWAY[0], vert: 4, peak: 2.6 },
+    { back: BACK[1], down: DOWN[1], sway: SWAY[1], vert: 5, peak: 2.45 },
+    { back: BACK[2], down: DOWN[2], sway: SWAY[2], vert: 4, peak: 2.75 },
   ];
   return variants.map((d) => {
-    const v = t.map((x) => d.peak * gauss(x, 1.63, 0.15) + 0.9 * gauss(x, 0.95, 0.35) + 0.4 * gauss(x, 2.0, 0.3) + 0.05);
+    const top = START + d.back;
+    const impact = top + d.down;
+    const at = { address: START, top, impact, finish: impact + THROUGH };
+    const v = t.map((x) => d.peak * gauss(x, impact, 0.15) + 0.9 * gauss(x, impact - 0.68, 0.35) + 0.4 * gauss(x, impact + 0.37, 0.3) + 0.05);
     const analysis: Analysis = {
-      phases: { address: 14, top: 39, impact: 49, finish: 66 },
-      times: { address: 0.47, top: 1.3, impact: 1.63, finish: 2.2 },
+      phases: { address: Math.round(at.address * fps), top: Math.round(top * fps), impact: Math.round(impact * fps), finish: Math.round(at.finish * fps) },
+      times: at,
       metrics: {
         view: "face-on",
-        tempoRatio: d.tempo,
+        tempoRatio: d.back / d.down,
         backswingS: d.back,
         downswingS: d.down,
         headSwayPct: d.sway,
         headVertPct: d.vert,
-        hipSwayBackPct: 9,
+        hipSwayBackPct: HIP[SWAY.indexOf(d.sway)],
         hipSlideImpactPct: 15,
         spineAddrDeg: 48,
         spineTopDeg: 42,
@@ -39,20 +49,20 @@ export function demoAnalyses(): Analysis[] {
       notes: [],
       detectedPct: 100,
       fps,
-      speed: { t, v, peak: d.peak + 0.05, peakT: 1.63, impact: d.peak - 0.1 },
+      speed: { t, v, peak: d.peak + 0.05, peakT: impact, impact: d.peak - 0.1 },
       sequence: {
         t,
-        pelvis: t.map((x) => 320 * gauss(x, 1.45, 0.16)),
-        torso: t.map((x) => 470 * gauss(x, 1.53, 0.13)),
+        pelvis: t.map((x) => 320 * gauss(x, impact - 0.18, 0.16)),
+        torso: t.map((x) => 470 * gauss(x, impact - 0.1, 0.13)),
         hands: v,
         peaks: [
-          { name: "pelvis", t: 1.45, msBeforeImpact: 180 },
-          { name: "torso", t: 1.53, msBeforeImpact: 100 },
-          { name: "hands", t: 1.61, msBeforeImpact: 20 },
+          { name: "pelvis", t: impact - 0.18, msBeforeImpact: 180 },
+          { name: "torso", t: impact - 0.1, msBeforeImpact: 100 },
+          { name: "hands", t: impact - 0.02, msBeforeImpact: 20 },
         ],
         textbook: true,
       },
-      xfactor: { topDeg: 42, peakDeg: 51, peakT: 1.42, stretchPct: 21 },
+      xfactor: { topDeg: 42, peakDeg: 51, peakT: impact - 0.21, stretchPct: 21 },
       quality: { ok: true },
     };
     analysis.faults = flagFaults(analysis.metrics);
@@ -96,17 +106,20 @@ function curve(ys: number[], x: number): number {
 }
 
 /** Body landmarks and clubhead for sample `k`, in the shape the tracker produces. */
-export function demoBody(k: number): { frames: Frame[]; width: number; height: number; club: ClubAnalysis } {
+export function demoBody(k: number, fps = 30): { frames: Frame[]; width: number; height: number; club: ClubAnalysis } {
   const width = 360;
   const height = 640;
   const unit = 2.3;
   const norm = (x: number, y: number): LM => ({ x: (180 + x * unit) / width, y: (570 - y * unit) / height, visibility: 1 });
   const path: ClubAnalysis["path"] = [];
-  const frames = Array.from({ length: 96 }, (_, f) => {
-    const t = f / 30 - 0.47;
+  const frames = Array.from({ length: Math.round(3.2 * fps) }, (_, f) => {
+    const real = f / fps - START;
+    // The key poses are timed 0.83 back and 0.33 down; stretch each part to this sample's own.
+    const t =
+      real < BACK[k] ? (real * 0.83) / BACK[k] : real < BACK[k] + DOWN[k] ? 0.83 + ((real - BACK[k]) * 0.33) / DOWN[k] : 1.16 + real - BACK[k] - DOWN[k];
     const at = (key: string): [number, number] => [curve(POSES[key].map((p) => p[0]), t), curve(POSES[key].map((p) => p[1]), t)];
     // The upper body slides off the ball by as much as the sample says its head does.
-    const slide = -(SWAY[k] / 100) * 170 * Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, t < 0.83 ? t / 0.83 : (1.4 - t) / 0.57)));
+    const slide = -(SLIDE[k] / 100) * Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, t < 0.83 ? t / 0.83 : (1.4 - t) / 0.57)));
     const off = ([x, y]: [number, number]): [number, number] => [x + slide * Math.max(0, (y - 5) / 160), y];
     const hand = off(at("hand"));
     const elbow = (s: [number, number], bend: number): [number, number] => {

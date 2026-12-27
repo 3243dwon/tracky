@@ -8,7 +8,8 @@ type Landmarker = {
   close: () => void;
 };
 
-const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10/wasm";
+// Served from this site, at the installed version (scripts/engine.mjs puts it there).
+const WASM = `/engine/${process.env.NEXT_PUBLIC_ENGINE_VERSION}`;
 const MODEL_FULL =
   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 // ~3MB vs ~10MB, and 2-3x faster per-frame inference — used on phones, where both the
@@ -239,6 +240,20 @@ export type SwingWindow = { start: number; end: number };
 // the landmarker — keep a module-level epoch so multiple windows/files stay monotonic.
 let tsEpoch = 0;
 
+/** Below this many samples a second the downswing falls between frames, so the read is rough. */
+export const MIN_SAMPLE_FPS = 15;
+
+/**
+ * How fast the video may play for an engine that takes `costMs` a frame to see every sample.
+ * Leaves the current rate alone when it already keeps up; browsers go no slower than 1/16.
+ */
+export function playbackRateFor(costMs: number[], stepS: number, current = 1): number {
+  const ms = median(costMs);
+  if (!(ms > 0)) return current;
+  const fits = (stepS * 1000 * 0.7) / ms;
+  return fits >= current ? current : Math.max(0.0625, fits);
+}
+
 // Sample a time window and run the landmarker on each frame. Frames are captured during
 // PLAYBACK via requestVideoFrameCallback — the only method iOS Safari reliably decodes to
 // canvas (seek-then-drawImage returns BLANK frames on iOS, which also made it crawl through
@@ -335,46 +350,69 @@ export async function extractLandmarks(
   };
 
   if (typeof v.requestVideoFrameCallback === "function") {
-    // Play the window and grab presented frames — decodes reliably on iOS, runs ~real-time.
-    await seekTo(video, start);
-    video.muted = true;
-    video.playbackRate = 1;
-    try {
-      await video.play();
-    } catch {
-      /* muted inline autoplay is allowed on iOS */
-    }
-    let lastSampleT = -Infinity;
-    await new Promise<void>((resolve) => {
-      let done = false;
-      const STALL_MS = 8000;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(watchdog);
-        resolve();
-      };
-      let watchdog = setTimeout(finish, STALL_MS);
-      const loop = (_: number, meta: { mediaTime: number }) => {
-        if (done) return;
-        clearTimeout(watchdog);
-        watchdog = setTimeout(finish, STALL_MS);
-        const t = meta.mediaTime;
-        if (t >= start - 0.05 && t - lastSampleT >= targetStep * 0.85) {
-          lastSampleT = t;
-          capture(Math.max(start, Math.min(end, t)));
-        }
-        if (t >= end || video.ended || frames.length >= maxFrames) {
-          finish();
-          return;
-        }
+    // Play the window and grab presented frames: decodes reliably on iOS.
+    // The video does not wait for the pose engine, so a slow device would silently skip
+    // most of the downswing and read a wrong tempo off what was left. Time the engine on the
+    // first frames and, when it can't keep up, start again with the video slowed to match.
+    let rate = 1;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      frames.length = times.length = scrubs.length = 0;
+      if (motion) motion.data = [];
+      prevGolfer = null;
+      await seekTo(video, start);
+      video.muted = true;
+      video.playbackRate = rate;
+      try {
+        await video.play();
+      } catch {
+        /* muted inline autoplay is allowed on iOS */
+      }
+      let lastSampleT = -Infinity;
+      const cost: number[] = [];
+      let slower = rate;
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const STALL_MS = 8000;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(watchdog);
+          video.removeEventListener("ended", finish);
+          video.removeEventListener("error", finish);
+          resolve();
+        };
+        let watchdog = setTimeout(finish, STALL_MS);
+        const loop = (_: number, meta: { mediaTime: number }) => {
+          if (done) return;
+          clearTimeout(watchdog);
+          watchdog = setTimeout(finish, STALL_MS);
+          const t = meta.mediaTime;
+          if (t >= start - 0.05 && t - lastSampleT >= targetStep * 0.85) {
+            lastSampleT = t;
+            const from = performance.now();
+            capture(Math.max(start, Math.min(end, t)));
+            cost.push(performance.now() - from);
+            if (cost.length === 8 && attempt < 2) {
+              slower = playbackRateFor(cost.slice(3), targetStep, rate); // the first few warm the engine up
+              if (slower < rate) return finish();
+            }
+          }
+          if (t >= end || video.ended || frames.length >= maxFrames) {
+            finish();
+            return;
+          }
+          v.requestVideoFrameCallback!(loop);
+        };
         v.requestVideoFrameCallback!(loop);
-      };
-      v.requestVideoFrameCallback!(loop);
-      video.addEventListener("ended", finish, { once: true });
-      video.addEventListener("error", finish, { once: true });
-    });
-    video.pause();
+        video.addEventListener("ended", finish, { once: true });
+        video.addEventListener("error", finish, { once: true });
+      });
+      video.pause();
+      // A short clip can be over before eight frames are through. Judge by what there was.
+      if (slower === rate && attempt < 2 && cost.length > 1 && cost.length < 8) slower = playbackRateFor(cost.slice(1), targetStep, rate);
+      if (slower >= rate) break;
+      rate = slower;
+    }
     video.playbackRate = 1;
   } else {
     // No rVFC — fall back to seeking (older desktop browsers).

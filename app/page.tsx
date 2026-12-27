@@ -11,6 +11,7 @@ import {
   captureFrame,
   type Extraction,
   type SwingWindow,
+  MIN_SAMPLE_FPS,
 } from "@/lib/pose";
 import { analyzeClub, type Hand } from "@/lib/club";
 import type { Club } from "@/lib/pace";
@@ -227,12 +228,14 @@ export default function Page() {
             const extraction = await extractLandmarks(video, lm, setPct, { window: win, scrubWidth: 480, motionWidth: 160 });
             if (extraction.frames.some(Boolean)) fileHadPose = true;
             if (motionVaried(extraction.motion)) fileHadMotion = true;
-            const analysis = analyzeSwing(extraction.frames, extraction.fps, extraction.times);
+            const analysis = analyzeSwing(extraction.frames, extraction.fps, extraction.times, extraction.width / extraction.height);
             if (!analysis.quality.ok) {
               const why = `${fmtT(win.start)}, ${file.name}: ${analysis.quality.reason}`;
               skips.push({ en: why, zh: why });
               continue;
             }
+            // Too few frames to see a downswing: keep the swing, drop the confidence.
+            if (extraction.fps < MIN_SAMPLE_FPS) analysis.quality.confidence = "low";
             // In fallback mode the windows are overlapping whole-clip chunks, so one
             // real swing can surface from two adjacent chunks — drop the duplicate by
             // impact-time proximity, but KEEP genuinely distinct swings (a multi-swing
@@ -245,7 +248,7 @@ export default function Page() {
             // Clubhead arc (v3.5) from the motion frames, then free that buffer.
             // hand only flips the verdict's feel-cue; the geometry is handedness-agnostic,
             // and the fault copy is also recomputed live at render from the current hand.
-            const club = analyzeClub(extraction.motion, extraction.frames, analysis.phases, hand);
+            const club = analyzeClub(extraction.motion, extraction.frames, analysis.phases, hand, extraction.width / extraction.height);
             extraction.motion = null;
             const tmp = document.createElement("canvas");
             const stills: Still[] = [];
@@ -344,6 +347,7 @@ export default function Page() {
         backswingS: a.metrics.backswingS,
         downswingS: a.metrics.downswingS,
         peakBh: a.speed ? a.speed.peak : null,
+        square: true,
         win: r.win,
         thumb: impact,
         hasFrames: true,
@@ -444,7 +448,7 @@ export default function Page() {
         }}
       >
         <svg viewBox="0 0 64 64" aria-hidden="true">
-          <path d="M0 0H64V64H0Z" fill="#111" />
+          <path d="M0 0H64V64H0Z" fill="#10231a" />
           <path d="M42 46C20 44 10 28 20 16C27 8 40 9 47 18" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
           <circle cx="42" cy="46" r="7" fill="#ff4b1f" />
         </svg>

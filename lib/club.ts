@@ -9,7 +9,7 @@
 // clubFACE, so it can't separate a slice from a pull, and speed is RELATIVE
 // (body-heights/frame), not mph. The verdict is gated on a trace-quality score
 // so a noisy motion track stays quiet instead of inventing a fault.
-import { L_WRIST, R_WRIST, L_HIP, R_HIP, NOSE, L_ANK, R_ANK } from "./analysis";
+import { squared, L_WRIST, R_WRIST, L_HIP, R_HIP, NOSE, L_ANK, R_ANK } from "./analysis";
 import type { Frame, Phases, Fault } from "./analysis";
 import type { MotionStack } from "./pose";
 
@@ -224,13 +224,15 @@ function arc(path: ClubPoint[], lo: number, hi: number): ArcPt[] {
 }
 
 // Read the traced arc → over-the-top loop, relative speed, quality, and a fault.
-export function analyzeClubPath(path: ClubPoint[], frames: Frame[], phases: Phases, hand: Hand = "R"): ClubAnalysis {
+export function analyzeClubPath(rawPath: ClubPoint[], rawFrames: Frame[], phases: Phases, hand: Hand = "R", aspect = 1): ClubAnalysis {
+  const frames = squared(rawFrames, aspect);
+  const path = rawPath.map((p) => p && { ...p, x: p.x * aspect });
   const { address: a, top: t, impact: im } = phases;
   const addr = nearestFrame(frames, a);
   const scale = addr ? bodyHeight(addr) : 0.6;
   const bodyC: [number, number] = addr
     ? [(addr[L_HIP].x + addr[R_HIP].x) / 2, (addr[L_HIP].y + addr[R_HIP].y) / 2]
-    : [0.5, 0.5];
+    : [0.5 * aspect, 0.5];
 
   const back = arc(path, a, t);
   const down = arc(path, t, im);
@@ -298,7 +300,7 @@ export function analyzeClubPath(path: ClubPoint[], frames: Frame[], phases: Phas
   const quality = Math.max(0, Math.min(1, 1 - meanTurnDeg / 90));
 
   const m: ClubAnalysis = {
-    path,
+    path: rawPath,
     coveragePct,
     quality,
     meanTurnDeg,
@@ -334,8 +336,8 @@ export function clubFault(m: ClubAnalysis, hand: Hand = "R"): Fault | null {
 }
 
 // Top-level helper: returns null when there's no motion data or too few frames.
-export function analyzeClub(motion: MotionStack | null, frames: Frame[], phases: Phases, hand: Hand = "R"): ClubAnalysis | null {
+export function analyzeClub(motion: MotionStack | null, frames: Frame[], phases: Phases, hand: Hand = "R", aspect = 1): ClubAnalysis | null {
   if (!motion || motion.data.length < 6) return null;
   const path = trackClubhead(motion, frames, phases);
-  return analyzeClubPath(path, frames, phases, hand);
+  return analyzeClubPath(path, frames, phases, hand, aspect);
 }
