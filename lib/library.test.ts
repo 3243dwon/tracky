@@ -5,6 +5,7 @@ import {
   toSwingFile,
   fromSwingFile,
   estimatePayloadBytes,
+  remeasure,
   SCHEMA,
   type SavedMeta,
   type SavedPayload,
@@ -176,5 +177,30 @@ describe("estimatePayloadBytes", () => {
       scrubs: [...payload.scrubs, { idx: 12, url: "data:image/png;base64," + "Z".repeat(5000) }],
     };
     expect(estimatePayloadBytes(heavier)).toBeGreaterThan(base);
+  });
+});
+
+describe("remeasure", () => {
+  const old = () => {
+    const f = fixturePayload();
+    f.payload.analysis = { ...f.payload.analysis, square: undefined };
+    return f;
+  };
+
+  it("brings a swing saved with stretched sideways numbers onto today's ruler", () => {
+    const { meta, payload, frames } = old();
+    const next = remeasure(meta, payload);
+    const today = analyzeSwing(frames, payload.fps, payload.times, payload.width / payload.height);
+    expect(next.payload.analysis.metrics.headSwayPct).toBeCloseTo(today.metrics.headSwayPct, 3);
+    expect(next.payload.analysis.metrics.hipSlideImpactPct).toBeCloseTo(today.metrics.hipSlideImpactPct, 3);
+    expect(next.meta.peakBh).toBeCloseTo(today.speed!.peak, 3);
+    expect(next.meta.square).toBe(true);
+    expect(next.meta.tempoRatio).toBe(meta.tempoRatio); // time was never affected
+  });
+
+  it("measures once and then leaves it alone", () => {
+    const { meta, payload } = old();
+    const once = remeasure(meta, payload);
+    expect(remeasure(once.meta, once.payload).payload).toBe(once.payload);
   });
 });

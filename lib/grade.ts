@@ -53,23 +53,23 @@ function suggest(key: "tempo" | "sway" | "vert", m: Metrics): { en: string; zh: 
     const t = m.tempoRatio.toFixed(1);
     return m.tempoRatio < 2.5
       ? {
-          en: `Your tempo is ${t}:1 — quicker than the smooth ~3:1, so easing the transition is the first thing I'd work on.`,
-          zh: `你的节奏是 ${t}:1——比流畅的约 3:1 更快，所以放缓转换是我最先会练的。`,
+          en: `Your tempo is ${t} to 1. Smooth is near 3, so slow the change at the top first.`,
+          zh: `上杆用时是下杆的 ${t} 倍，流畅约为 3 倍。先把顶点的转换放慢。`,
         }
       : {
-          en: `Your tempo is ${t}:1 — a bit slower than the smooth ~3:1; a touch more flow through the top would help.`,
-          zh: `你的节奏是 ${t}:1——比流畅的约 3:1 略慢；过顶点时再顺一点会更好。`,
+          en: `Your tempo is ${t} to 1. Smooth is near 3, so keep the club moving through the top.`,
+          zh: `上杆用时是下杆的 ${t} 倍，流畅约为 3 倍。过顶点时别停太久。`,
         };
   }
   if (key === "sway") {
     return {
-      en: `Your head drifts ${m.headSwayPct.toFixed(0)}% side-to-side — quieting that is the cheapest strike gain here.`,
-      zh: `你的头横向漂移 ${m.headSwayPct.toFixed(0)}%——把它压住，是这里成本最低的触球进步。`,
+      en: `Your head drifts ${m.headSwayPct.toFixed(0)}% of your height side to side. Quiet that first.`,
+      zh: `你的头左右移动了身高的 ${m.headSwayPct.toFixed(0)}%。先把它稳住。`,
     };
   }
   return {
-    en: `Your head moves ${m.headVertPct.toFixed(0)}% up-and-down — steadying it levels out where the club bottoms.`,
-    zh: `你的头上下移动 ${m.headVertPct.toFixed(0)}%——稳住它，触地点就会更一致。`,
+    en: `Your head moves ${m.headVertPct.toFixed(0)}% of your height up and down. Quiet that first.`,
+    zh: `你的头上下移动了身高的 ${m.headVertPct.toFixed(0)}%。先把它稳住。`,
   };
 }
 
@@ -109,16 +109,16 @@ export function readMetrics(m: Metrics, speed: SpeedAnalysis | null, club?: Club
     worstKey: worst.key,
     allGood,
     leadEn: allGood
-      ? "These all read steady — so the next gain isn't a prettier position, it's repeating them. Film a few swings and watch the spread."
-      : `${s.en} The rest read steadier — treat these as repeatability markers, not a report card.`,
+      ? "All steady. The next gain is doing it again: film a few and see how far apart they land."
+      : s.en,
     leadZh: allGood
-      ? "这些数字都挺稳——所以下一步的进步不是某个更好看的姿势，而是把它们重复出来。多拍几次挥杆，看看波动。"
-      : `${s.zh} 其余的更稳一些——把它们当作可重复性的标尺，而不是成绩单。`,
+      ? "都很稳。下一步是再做一次：多拍几次，看看差多少。"
+      : s.zh,
     focusEn: allGood
-      ? "Nothing here is off — your highest-leverage move is repeating it (film 3+) and finding leaks the camera can't see (log a round)."
-      : `Closest to watch: ${s.en}`,
+      ? "Nothing here is off. Next is repeating it: film three or more and see which number moves most."
+      : s.en,
     focusZh: allGood
-      ? "这里没有明显问题——回报最高的是把它重复出来（拍 3 次以上），并找出镜头看不到的漏洞（记录一轮）。"
-      : `最该留意的：${s.zh}`,
+      ? "这里没有问题。拍三次以上，看哪个数字波动最大。"
+      : s.zh,
   };
 }

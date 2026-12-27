@@ -9,7 +9,7 @@
 // clubFACE, so it can't separate a slice from a pull, and speed is RELATIVE
 // (body-heights/frame), not mph. The verdict is gated on a trace-quality score
 // so a noisy motion track stays quiet instead of inventing a fault.
-import { L_WRIST, R_WRIST, L_HIP, R_HIP, NOSE, L_ANK, R_ANK } from "./analysis";
+import { squared, L_WRIST, R_WRIST, L_HIP, R_HIP, NOSE, L_ANK, R_ANK } from "./analysis";
 import type { Frame, Phases, Fault } from "./analysis";
 import type { MotionStack } from "./pose";
 
@@ -224,13 +224,15 @@ function arc(path: ClubPoint[], lo: number, hi: number): ArcPt[] {
 }
 
 // Read the traced arc → over-the-top loop, relative speed, quality, and a fault.
-export function analyzeClubPath(path: ClubPoint[], frames: Frame[], phases: Phases, hand: Hand = "R"): ClubAnalysis {
+export function analyzeClubPath(rawPath: ClubPoint[], rawFrames: Frame[], phases: Phases, hand: Hand = "R", aspect = 1): ClubAnalysis {
+  const frames = squared(rawFrames, aspect);
+  const path = rawPath.map((p) => p && { ...p, x: p.x * aspect });
   const { address: a, top: t, impact: im } = phases;
   const addr = nearestFrame(frames, a);
   const scale = addr ? bodyHeight(addr) : 0.6;
   const bodyC: [number, number] = addr
     ? [(addr[L_HIP].x + addr[R_HIP].x) / 2, (addr[L_HIP].y + addr[R_HIP].y) / 2]
-    : [0.5, 0.5];
+    : [0.5 * aspect, 0.5];
 
   const back = arc(path, a, t);
   const down = arc(path, t, im);
@@ -298,7 +300,7 @@ export function analyzeClubPath(path: ClubPoint[], frames: Frame[], phases: Phas
   const quality = Math.max(0, Math.min(1, 1 - meanTurnDeg / 90));
 
   const m: ClubAnalysis = {
-    path,
+    path: rawPath,
     coveragePct,
     quality,
     meanTurnDeg,
@@ -323,10 +325,10 @@ export function clubFault(m: ClubAnalysis, hand: Hand = "R"): Fault | null {
     const handZh = hand === "L" ? "左手球手" : "右手球手";
     return {
       title: "Over-the-top transition (out-to-in path) · 出杆过顶（外到内轨迹）",
-      mishit:
-        "the clubhead is starting down outside the ball and cutting across it — that out-to-in path is the engine behind the slice (and the pull). Path is only half the story, though: one camera can't read your face angle, so it can't tell a slice from a pull. 杆头从球的外侧开始下来、再横切过球——这条外到内的路径正是右曲球（和拉球）的根源。但路径只是一半：单摄像头读不到杆面角度，所以分不清右曲和拉球。",
-      detail: `downswing arc ~${m.loopPct.toFixed(0)}% of body height wider than the backswing at matched height — you want the magenta downswing tucking INSIDE the cyan backswing · 下杆弧线在同高度比上杆宽约 ${m.loopPct.toFixed(0)}%（占身高）——理想是洋红下杆线收到青色上杆线的内侧`,
-      fix: `Tour players deliver from the INSIDE — they shallow the club in transition instead of throwing it out over the top. Set a headcover or towel just outside the ball and miss it coming down — feel the club drop behind you and swing out to the ${dirEn} (${handEn}). Groove it slow, then keep the feel at speed. Re-film; the magenta downswing arc should tuck inside the cyan backswing. 巡回赛球手都是从内侧交付——他们在转换时让杆变平（shallow），而不是把杆甩到外侧、过顶。在球外侧放杆头套或毛巾，下杆避开它——感受杆子掉到身后、向${dirZh}（${handZh}）打出去。先慢动作打进去，再带速度保持这个感觉。重拍：洋红下杆弧线应收到青色上杆线的内侧。`,
+      say: "You come over the top. · 你出杆过顶。",
+      mishit: "The club starts down outside the ball and cuts across it. That is half of a slice, and all of a pull. The other half is the clubface, which one camera can't see. 球杆从球的外侧下来，再横切过球。这是右曲球的一半原因，也是拉球的原因。另一半在杆面，单摄像头看不到。",
+      detail: `Coming down, the club was about ${m.loopPct.toFixed(0)}% of your height outside the way it went back. 下杆时，杆头比上杆偏外约身高的 ${m.loopPct.toFixed(0)}%。`,
+      fix: `Lay a headcover just outside the ball. Miss it coming down, and swing out to the ${dirEn} (${handEn}). 在球的外侧放一个杆头套。下杆避开它，向${dirZh}打出去（${handZh}）。`,
       focus: "slice / swing path",
     };
   }
@@ -334,8 +336,8 @@ export function clubFault(m: ClubAnalysis, hand: Hand = "R"): Fault | null {
 }
 
 // Top-level helper: returns null when there's no motion data or too few frames.
-export function analyzeClub(motion: MotionStack | null, frames: Frame[], phases: Phases, hand: Hand = "R"): ClubAnalysis | null {
+export function analyzeClub(motion: MotionStack | null, frames: Frame[], phases: Phases, hand: Hand = "R", aspect = 1): ClubAnalysis | null {
   if (!motion || motion.data.length < 6) return null;
   const path = trackClubhead(motion, frames, phases);
-  return analyzeClubPath(path, frames, phases, hand);
+  return analyzeClubPath(path, frames, phases, hand, aspect);
 }

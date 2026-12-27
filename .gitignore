@@ -16,3 +16,6 @@ next-env.d.ts
 
 # agent worktrees
 .claude/worktrees/
+
+# copied from node_modules by scripts/engine.mjs
+/public/engine/

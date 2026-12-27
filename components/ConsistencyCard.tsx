@@ -1,10 +1,12 @@
 "use client";
 
 import type { Analysis } from "@/lib/analysis";
-import { bhToMph } from "./SpeedChart";
+import { bhToMph } from "@/lib/units";
+import { useLang } from "./Lang";
 
 type Row = {
-  label: string;
+  en: string;
+  zh: string;
   unit: string;
   digits: number;
   get: (a: Analysis) => number;
@@ -28,22 +30,23 @@ export default function ConsistencyCard({
   heightCm: number;
   onSelect: (i: number) => void;
 }) {
+  const { t, bi } = useLang();
   if (analyses.length < 2) return null;
 
   const rows: Row[] = [
-    { label: "Tempo 节奏", unit: ":1", digits: 1, get: (a) => a.metrics.tempoRatio },
-    { label: "Backswing 上杆", unit: "s", digits: 2, get: (a) => a.metrics.backswingS },
-    { label: "Downswing 下杆", unit: "s", digits: 2, get: (a) => a.metrics.downswingS },
-    { label: "Head sway 头部横向", unit: "%", digits: 0, get: (a) => a.metrics.headSwayPct },
-    { label: "Head vertical 头部上下", unit: "%", digits: 0, get: (a) => a.metrics.headVertPct },
-    { label: "Hip sway (back) 髋部后移", unit: "%", digits: 0, get: (a) => a.metrics.hipSwayBackPct },
-    { label: "Peak hand speed 手部峰值速度", unit: "mph", digits: 0, get: (a) => (a.speed ? bhToMph(a.speed.peak, heightCm) : NaN) },
+    { en: "Tempo", zh: "节奏", unit: ":1", digits: 1, get: (a) => a.metrics.tempoRatio },
+    { en: "Backswing", zh: "上杆", unit: "s", digits: 2, get: (a) => a.metrics.backswingS },
+    { en: "Downswing", zh: "下杆", unit: "s", digits: 2, get: (a) => a.metrics.downswingS },
+    { en: "Head sway", zh: "头部横向", unit: "%", digits: 0, get: (a) => a.metrics.headSwayPct },
+    { en: "Head vertical", zh: "头部上下", unit: "%", digits: 0, get: (a) => a.metrics.headVertPct },
+    { en: "Hip sway (back)", zh: "髋部后移", unit: "%", digits: 0, get: (a) => a.metrics.hipSwayBackPct },
+    { en: "Peak hand speed", zh: "手部峰值速度", unit: "mph", digits: 0, get: (a) => (a.speed ? bhToMph(a.speed.peak, heightCm) : NaN) },
   ];
 
   const table = rows
     .map((r) => {
       const vals = analyses.map((a) => r.get(a));
-      if (vals.some((v) => Number.isNaN(v))) return null;
+      if (vals.some((v) => !Number.isFinite(v))) return null;
       const m = mean(vals);
       const s = sd(vals);
       const cv = Math.abs(m) > 0.15 ? s / Math.abs(m) : 0;
@@ -61,27 +64,27 @@ export default function ConsistencyCard({
         <table className="ctable">
           <thead>
             <tr>
-              <th></th>
+              <th>{t("Swing", "挥杆")}</th>
               {analyses.map((_, i) => (
                 <th key={i}>
-                  <button className="swlink num" onClick={() => onSelect(i)}>
-                    #{i + 1}
+                  <button onClick={() => onSelect(i)}>
+                    {i + 1}
                   </button>
                 </th>
               ))}
-              <th className="meancol">mean ± SD</th>
+              <th>{t("Mean ± SD", "均值 ± 标准差")}</th>
             </tr>
           </thead>
           <tbody>
             {table.map((r) => (
-              <tr key={r.label} className={enough && r === worst && r.cv > 0.08 ? "worst" : ""}>
-                <td>{r.label}</td>
+              <tr key={r.en} className={enough && r === worst && r.cv > 0.08 ? "most" : ""}>
+                <td>{bi(r)}</td>
                 {r.vals.map((v, i) => (
-                  <td key={i} className="num">
+                  <td key={i}>
                     {v.toFixed(r.digits)}
                   </td>
                 ))}
-                <td className="num meancol">
+                <td>
                   {r.m.toFixed(r.digits)} ± {r.s.toFixed(Math.max(1, r.digits))}
                   <small> {r.unit}</small>
                 </td>
@@ -91,37 +94,19 @@ export default function ConsistencyCard({
         </table>
       </div>
 
-      {enough ? (
-        worst.cv > 0.08 ? (
-          <p className="reco">
-            Across {analyses.length} swings, <b>{worst.label.toLowerCase()}</b> varies the most (±
-            {(worst.cv * 100).toFixed(0)}%). The research is blunt here: skill correlates with how well you repeat{" "}
-            <b>your own</b> motion (r = 0.801, measured with the same 2D pose method as this app) — not with matching
-            any model swing. Tightening your most variable number is the highest-evidence thing this tool can point at.
-            <br />
-            <br />
-            在这 {analyses.length} 次挥杆里，<b>{worst.label.toLowerCase()}</b> 波动最大（±
-            {(worst.cv * 100).toFixed(0)}%）。研究讲得很直白：水平高低取决于你<b>重复自己</b>动作的能力（r = 0.801，
-            用的正是本应用这套二维姿态方法），而不是去贴合某个标准挥杆。把你波动最大的那个数字练稳，是这个工具能给出
-            的、证据最强的建议。
-          </p>
-        ) : (
-          <p className="reco">
-            Your swings repeat tightly across all of these numbers — that repeatability is exactly what separates
-            skill levels in the research (r = 0.801). The remaining variation likely lives where this camera can&apos;t
-            see: club delivery and strike.
-            <br />
-            <br />
-            你这几次挥杆在所有这些数字上都重复得很紧——这种可重复性正是研究里区分水平高低的关键（r = 0.801）。剩下的
-            波动多半藏在这个镜头看不到的地方：杆头的递送和触球。
-          </p>
-        )
-      ) : (
-        <p className="note">
-          Film at least 3 swings for a meaningful spread (SD) — two is just a difference. 至少拍 3 次挥杆才能算出有意义的
-          离散度（标准差）——只有两次的话就只是一个差值而已。
-        </p>
-      )}
+      <p style={{ marginTop: 24, maxWidth: "64ch" }}>
+        {!enough
+          ? t("Two swings is a difference, not a spread. Film at least three.", "两次只是差值，不是离散度。至少拍三次。")
+          : worst.cv > 0.08
+            ? t(
+                `${worst.en} moves the most, ±${(worst.cv * 100).toFixed(0)}% across ${analyses.length} swings. Steady that one first.`,
+                `${worst.zh}波动最大，${analyses.length} 次挥杆里 ±${(worst.cv * 100).toFixed(0)}%。先把它练稳。`
+              )
+            : t(
+                "Your swings repeat tightly on every number here. What's left is probably where this camera can't look: the strike itself.",
+                "你的挥杆在这些数字上都很稳。剩下的差别多半在镜头看不到的地方：触球本身。"
+              )}
+      </p>
     </div>
   );
 }

@@ -43,7 +43,7 @@ strokes-gained research — tells you when your swing isn't your real scoring le
 - **Swing Library + progress** — saves analyses on-device (IndexedDB), compares
   swings side by side, and reads a trend over time (it needs at least 4 swings
   before it will call anything a trend)
-- **Bilingual** — feedback in English and 中文
+- **English or 中文** — one language at a time, switched in the header and remembered
 - **AI coaching (optional, off by default)** — turns the numbers on the page
   into one coaching read written by Claude. See Privacy below
 
@@ -56,12 +56,28 @@ app's `/api/coach` route, which forwards it to Claude. Before that, the page loa
 Cloudflare Turnstile to check the request comes from a person; Turnstile is never
 loaded for a player who has not asked for coaching. Without that, nothing is uploaded.
 
+## Look
+Pale green ground, deep green ink, Schibsted Grotesk only, five fixed text sizes plus one very
+large line, open sections on one left edge, no card boxes. Rules to keep:
+- **The picture is the swing, as one multi-flash photograph** (`lib/plate.ts`): one line for
+  every tracked moment, evenly spaced in time, so wide gaps are speed. It is only ever drawn
+  from tracked positions. When the club can't be traced the lines are the arms, and it says so.
+- **Say the finding first.** "You slide off the ball.", then the drill, then the evidence.
+  With no fault the tempo is the headline; on a rough track it is "Too rough to call."
+- **Orange means the strike or the live point.** It is a line or a fill, never text.
+- **One thing at a time.** Numbers you would only look up are folded under "The rest of it".
+- **The sample is made up and says so.** Its stated sway is checked against its own drawn body.
+
+The link preview, `app/opengraph-image.png`, is a screenshot of the opening. Retake it when
+that screen changes.
+
 ## Stack
 - **Next.js 15** (App Router, TypeScript) + React 19 — deploys to Vercel; the
   only server code is AI coaching (`app/api/coach/`) and the entitlement read
-- **@mediapipe/tasks-vision** Pose Landmarker (WASM + model from CDN; GPU delegate
+- **@mediapipe/tasks-vision** Pose Landmarker (WASM served from this site by
+  `scripts/engine.mjs`, model from Google; GPU delegate
   with a timeout fallback to CPU, because GPU init can hang on some iOS GPUs)
-- **@anthropic-ai/sdk** — AI coaching only; GSAP + Lenis for the landing scroll
+- **@anthropic-ai/sdk** — AI coaching only
 - Analysis: `lib/analysis.ts` · club path: `lib/club.ts` · plane: `lib/plane.ts` ·
   pose/scan: `lib/pose.ts` · library: `lib/library.ts` · trends: `lib/trends.ts` ·
   drawing: `lib/draw.ts`

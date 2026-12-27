@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { demoAnalyses, demoBody } from "./demo";
 import {
   detectPhases,
   computeMetrics,
@@ -8,6 +9,7 @@ import {
   computeSequence,
   swingQuality,
   analyzeSwing,
+  squared,
   interpNaN,
   type Metrics,
 } from "./analysis";
@@ -381,5 +383,32 @@ describe("detectPhases over wrist-tracking gaps", () => {
     expect(p.address).toBeLessThan(p.top);
     expect(p.top).toBeLessThan(p.impact);
     expect(p.impact).toBeLessThanOrEqual(p.finish);
+  });
+});
+
+describe("squared: one unit both ways", () => {
+  // The same swing, filmed in portrait, square and landscape. x is a share of the width, so
+  // the raw numbers differ; the swing doesn't.
+  const { frames, fps, times } = buildSwing({ noseDriftX: 0.12, hipDriftX: 0.05 });
+  const filmed = (aspect: number) => analyzeSwing(squared(frames, 1 / aspect), fps, times, aspect);
+
+  it("measures the same sway, hip, spine and speed whatever the shape of the clip", () => {
+    const [portrait, square, landscape] = [9 / 16, 1, 16 / 9].map(filmed);
+    for (const a of [portrait, landscape]) {
+      expect(a.metrics.headSwayPct).toBeCloseTo(square.metrics.headSwayPct, 6);
+      expect(a.metrics.hipSlideImpactPct).toBeCloseTo(square.metrics.hipSlideImpactPct, 6);
+      expect(a.metrics.spineImpactDeg).toBeCloseTo(square.metrics.spineImpactDeg, 6);
+      expect(a.speed!.peak).toBeCloseTo(square.speed!.peak, 6);
+      expect(a.metrics.view).toBe(square.metrics.view);
+    }
+  });
+
+  it("the sample's stated sway is what its own body measures", () => {
+    demoAnalyses().forEach((d, k) => {
+      const b = demoBody(k);
+      const m = analyzeSwing(b.frames, 30, undefined, b.width / b.height).metrics;
+      expect(Math.abs(m.headSwayPct - d.metrics.headSwayPct)).toBeLessThan(1);
+      expect(Math.abs(Math.abs(m.hipSwayBackPct) - d.metrics.hipSwayBackPct)).toBeLessThan(1);
+    });
   });
 });

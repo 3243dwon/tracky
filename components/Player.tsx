@@ -1,12 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Analysis, PhaseName } from "@/lib/analysis";
+import type { Analysis } from "@/lib/analysis";
 import { PHASES, L_WRIST, R_WRIST } from "@/lib/analysis";
 import type { Extraction, SwingWindow } from "@/lib/pose";
 import { drawPose, drawGeometry, drawTrail } from "@/lib/draw";
+import { useLang } from "./Lang";
+import { PHASE_NAME } from "./BigLine";
 
-const LABEL: Record<PhaseName, string> = { address: "Address", top: "Top", impact: "Impact", finish: "Finish" };
+const Play = () => (
+  <svg viewBox="0 0 20 20" aria-hidden="true">
+    <path d="M6 3.5v13l10.5-6.5z" fill="currentColor" />
+  </svg>
+);
+const Pause = () => (
+  <svg viewBox="0 0 20 20" aria-hidden="true">
+    <path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z" fill="currentColor" />
+  </svg>
+);
 
 function nearestIdx(ts: number[], t: number): number {
   let lo = 0;
@@ -32,6 +43,7 @@ export default function Player({
   analysis: Analysis;
   seekSignal: { t: number; n: number } | null;
 }) {
+  const { t: tr, bi } = useLang();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -160,17 +172,17 @@ export default function Player({
       >
         <video ref={videoRef} playsInline muted preload="auto" />
         <canvas ref={canvasRef} />
-        {!playing && <div className="bigplay">▶</div>}
+        {!playing && <div className="bigplay"><Play /></div>}
       </div>
 
       <div className="controls">
-        <button className="ctl play" onClick={toggle} aria-label="play/pause">
-          {playing ? "❚❚" : "▶"}
+        <button className="iconbtn" onClick={toggle} aria-label={playing ? tr("Pause", "暂停") : tr("Play", "播放")}>
+          {playing ? <Pause /> : <Play />}
         </button>
         <input
           ref={rangeRef}
-          className="scrub"
           type="range"
+          aria-label={tr("Position in the swing", "挥杆进度")}
           min={win.start}
           max={Math.max(win.start + 0.1, win.end)}
           step={0.01}
@@ -180,7 +192,7 @@ export default function Player({
             clampSeek(parseFloat(e.currentTarget.value));
           }}
         />
-        <span ref={timeRef} className="time num">
+        <span ref={timeRef} className="time">
           0.00s
         </span>
       </div>
@@ -188,14 +200,14 @@ export default function Player({
       <div className="controls sub">
         <div className="seg">
           {[0.25, 0.5, 1].map((r) => (
-            <button key={r} className={rate === r ? "on" : ""} onClick={() => setRate(r)}>
+            <button key={r} className={rate === r ? "on" : ""} aria-pressed={rate === r} onClick={() => setRate(r)}>
               {r}×
             </button>
           ))}
         </div>
         <div className="seg">
-          <button onClick={() => step(-1)}>−1f</button>
-          <button onClick={() => step(1)}>+1f</button>
+          <button onClick={() => step(-1)}>{tr("Back a frame", "上一帧")}</button>
+          <button onClick={() => step(1)}>{tr("Next frame", "下一帧")}</button>
         </div>
         <div className="seg">
           {PHASES.map((p) => (
@@ -206,13 +218,13 @@ export default function Player({
                 clampSeek(analysis.times[p]);
               }}
             >
-              {LABEL[p]}
+              {bi(PHASE_NAME[p])}
             </button>
           ))}
         </div>
         <div className="seg">
-          <button className={overlay ? "on" : ""} onClick={() => setOverlay((o) => !o)}>
-            Overlay
+          <button className={overlay ? "on" : ""} aria-pressed={overlay} onClick={() => setOverlay((o) => !o)}>
+            {tr("Drawing", "叠加线条")}
           </button>
         </div>
       </div>

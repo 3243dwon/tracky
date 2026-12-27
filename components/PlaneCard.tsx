@@ -5,15 +5,16 @@ import type { ClubAnalysis } from "@/lib/club";
 import type { Frame, Phases } from "@/lib/analysis";
 import { analyzePlane, type PlaneVerdict } from "@/lib/plane";
 import { drawPlaneLines } from "@/lib/draw";
+import { useLang } from "./Lang";
 
-// Draws the ideal plane line (dashed green) + your actual shaft at the top
-// (purple, extended through the butt) over the top-of-backswing still, and reads
+// Draws the ideal plane line (dashed white) + your actual shaft at the top
+// (pale grey, extended through the butt) over the top-of-backswing still, and reads
 // where 杆尾 points vs the ball. Down-the-line only (the caller gates on view).
 
-const VERDICT: Record<PlaneVerdict, { en: string; zh: string; cls: string } | null> = {
-  on: { en: "on plane", zh: "在平面上", cls: "good" },
-  out: { en: "outside the plane · steep tendency", zh: "偏外（偏陡倾向）", cls: "ok" },
-  in: { en: "inside the plane · laid-off tendency", zh: "偏内（偏平倾向）", cls: "ok" },
+const VERDICT: Record<PlaneVerdict, { en: string; zh: string } | null> = {
+  on: { en: "On plane", zh: "在平面上" },
+  out: { en: "Outside the plane, leaning steep", zh: "偏外（偏陡倾向）" },
+  in: { en: "Inside the plane, leaning laid-off", zh: "偏内（偏平倾向）" },
   na: null,
 };
 
@@ -32,8 +33,9 @@ export default function PlaneCard({
   width: number;
   height: number;
 }) {
+  const { t, bi } = useLang();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const plane = useMemo(() => analyzePlane(frames, club.path, phases), [frames, club, phases]);
+  const plane = useMemo(() => analyzePlane(frames, club.path, phases, width / height), [frames, club, phases, width, height]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -54,34 +56,35 @@ export default function PlaneCard({
   const gap = plane && plane.ok && Number.isFinite(plane.gapPct) ? plane.gapPct : null;
 
   return (
-    <div className="clubcard">
+    <div>
       <canvas ref={canvasRef} className="clubcanvas" />
-      <div className="clublegend">
-        <span><i className="sw green" /> ideal plane 理想平面</span>
-        <span><i className="sw purple" /> your shaft (杆尾) 你的杆身</span>
-      </div>
-
       {!plane || !plane.ok ? (
         <p className="note">
-          Couldn&apos;t draw a reliable plane on this clip — it needs a down-the-line angle with the clubhead trackable at
-          address and at the top (steady phone, plain background, whole club in frame).
-          <br />
-          这段视频画不出可靠的平面——需要后方视角（DTL），且瞄球和顶点都能追踪到杆头（稳定手机、干净背景、整支杆在画面里）。
+          {t(
+            "No reliable plane on this clip. It needs a down-the-line angle with the clubhead visible at address and at the top.",
+            "这段视频画不出可靠的平面。需要后方视角，且瞄球和顶点都能看到杆头。"
+          )}
         </p>
       ) : (
-        <p className="note">
-          The dashed green line is the <b>ideal plane</b>; the purple line is <b>your shaft at the top, extended through
-          the 杆尾 (butt)</b>. On plane, the butt points back at the white ball dot — yours reads{" "}
-          {v && <b className={`grade ${v.cls}`} style={{ background: "none", padding: 0 }}>{v.en} · {v.zh}</b>}
-          {gap != null && (
-            <>
-              {" "}
-              (clubhead ~{Math.abs(gap).toFixed(0)}% of body height {gap > 0 ? "outside" : "inside"} the plane)
-            </>
+        <>
+          <div className="key">
+            <span><i className="dash" /> {t("Ideal plane", "理想平面")}</span>
+            <span><i className="pale" /> {t("Your shaft at the top", "你顶点时的杆身")}</span>
+          </div>
+          {v && (
+            <h3 style={{ marginTop: 20 }}>
+              {bi(v)}
+              {gap != null &&
+                t(`, by about ${Math.abs(gap).toFixed(0)}% of body height.`, `，约 ${Math.abs(gap).toFixed(0)}% 身高。`)}
+            </h3>
           )}
-          . Relative + experimental — one camera reads the shaft line, not the clubface. 虚线绿是<b>理想平面</b>，紫线是
-          <b>你顶点时的杆身、延着杆尾延伸</b>；在平面上时杆尾应指回白点（球）。仅为相对读数、实验性：单摄像头只能读杆身线，读不到杆面。
-        </p>
+          <p className="note">
+            {t(
+              "On plane, the butt of the club points back at the ball, the orange dot. This is a relative read of the shaft. One camera can't see the clubface.",
+              "在平面上时，杆尾应指回球，也就是橙色的点。这是杆身线的相对读数，单摄像头看不到杆面。"
+            )}
+          </p>
+        </>
       )}
     </div>
   );

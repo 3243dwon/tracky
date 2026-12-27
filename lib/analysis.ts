@@ -35,7 +35,8 @@ export type Metrics = {
 // (lib/outcome.ts) and it relates to this fault — e.g. a reported slice next to a
 // measured out-to-in path. It is always framed as THEIR report meeting what we
 // MEASURED, never as the camera reading the clubface.
-export type Fault = { title: string; mishit: string; detail: string; fix: string; focus: string; reported?: string };
+// `say` is the fault as you would say it out loud: the headline over the swing.
+export type Fault = { title: string; mishit: string; detail: string; fix: string; focus: string; reported?: string; say?: string };
 
 // Hand (mid-wrist) speed over the swing, in body-heights per second.
 // Multiply by (standing height in m × 0.89) for m/s — nose-to-ankle ≈ 0.89 × stature.
@@ -76,6 +77,8 @@ export type Analysis = {
   sequence: SequenceAnalysis | null;
   xfactor: XFactor | null;
   quality: Quality;
+  /** measured with sideways and upright in the same unit; absent on swings saved before that */
+  square?: true;
 };
 
 function smooth(x: number[], k = 5): number[] {
@@ -100,7 +103,6 @@ function median(a: number[]): number {
 function argmin(a: number[]): number { let b = 0; for (let i = 1; i < a.length; i++) if (a[i] < a[b]) b = i; return b; }
 function argmax(a: number[]): number { let b = 0; for (let i = 1; i < a.length; i++) if (a[i] > a[b]) b = i; return b; }
 
-function sign(v: number): string { return (v >= 0 ? "+" : "") + v.toFixed(0); }
 
 function mid(lm: LM[], i: number, j: number): [number, number] {
   return [(lm[i].x + lm[j].x) / 2, (lm[i].y + lm[j].y) / 2];
@@ -227,31 +229,30 @@ export function flagFaults(m: Metrics): Fault[] {
   if (swayFired)
     f.push({
       title: "Excess lateral sway · 横向晃动过大",
-      mishit:
-        "the swing's low point is sliding with you, so the club bottoms out in a different spot every time — that's the fat/thin pattern, and ball-striking is the single thing that most separates handicaps (Shot Scope: greens-in-reg fall from 61% at scratch to ~10% by 25-handicap). 挥杆的最低点跟着你一起平移，每次触地点都不一样——这就是打肥/打薄，而触球质量正是最能拉开差点的因素（Shot Scope：标准杆上果岭率从 scratch 的 61% 一路掉到 25 差点的约 10%）。",
-      detail:
-        m.view === "face-on"
-          ? `head ${m.headSwayPct.toFixed(0)}% / hip ${sign(m.hipSwayBackPct)}% of body height — steady ball-strikers hold both under ~10% · 头 ${m.headSwayPct.toFixed(0)}% / 髋 ${sign(m.hipSwayBackPct)}%（占身高），触球稳定的球手两者都在约 10% 以内`
-          : `head ${m.headSwayPct.toFixed(0)}% of body height — steady ball-strikers hold it under ~10% · 头 ${m.headSwayPct.toFixed(0)}%（占身高），触球稳定的球手控制在约 10% 以内`,
-      fix: "Rotate around a stable centre instead of sliding off the ball — the hips can turn hard while the head stays over it, the way Rory McIlroy's does. Drill the feel: stand an alignment stick (or a chair) just outside your trail hip and swing without touching it. Re-film; head-sway under ~10% means it's holding. 绕着一个稳定中心旋转，别整个滑出球外——髋可以转得很猛，同时头一直留在球上方，像罗里·麦克罗伊那样。练这个感觉：在后侧髋外侧立一根定位杆（或一把椅子），挥杆时别碰到它。重拍——头部横向晃动压到约 10% 以内就说明稳住了。",
+      say: "You slide off the ball. · 你滑离了球。",
+      mishit: "The bottom of your swing slides with you, so the club meets the ground somewhere new each time. That is your fat one, then your thin one. 挥杆的最低点跟着你平移，每次触地的位置都不一样。打肥和打薄就是这么来的。",
+      detail: m.view === "face-on"
+          ? `Your head moved ${m.headSwayPct.toFixed(0)}% of your height and your hips ${Math.abs(m.hipSwayBackPct).toFixed(0)}%. Under about 10% is steady. 你的头移动了身高的 ${m.headSwayPct.toFixed(0)}%，髋移动了 ${Math.abs(m.hipSwayBackPct).toFixed(0)}%。约 10% 以内算稳。`
+          : `Your head moved ${m.headSwayPct.toFixed(0)}% of your height. Under about 10% is steady. 你的头移动了身高的 ${m.headSwayPct.toFixed(0)}%。约 10% 以内算稳。`,
+      fix: "Stand a stick or a chair just outside your back hip. Swing without touching it. 在后侧髋外侧立一根杆或一把椅子，挥杆时别碰到它。",
       focus: "strike consistency",
     });
   if (m.headVertPct > 12)
     f.push({
       title: "Head lifts or dips through the swing · 挥杆中头部上下起伏",
-      mishit:
-        "your head is the centre of the swing's radius — when it climbs or drops, the bottom of the arc moves with it, which is precisely how you top one ball and catch the next one thin. 头是挥杆半径的圆心——它一上一下，弧线的最低点就跟着移动，你这一球打顶、下一球打薄，正是这么来的。",
-      detail: `${m.headVertPct.toFixed(0)}% of body height vertically — under ~8% and the strike steadies · 垂直方向占身高 ${m.headVertPct.toFixed(0)}%，压到约 8% 以内触球就稳了`,
-      fix: "Keep your spine angle and turn through the ball rather than standing up to 'help' it into the air — that's the steady-head look you see in Tiger Woods. Stay in your posture and feel your chest height hold until the ball's gone. Re-film; aim for under ~8%. 保持脊柱角度、转身穿过球，而不是站起来「帮」球起飞——这就是你在老虎·伍兹身上看到的那种稳定头部。保持体态，感觉胸口高度一直稳住，直到球飞走。重拍，目标控制在约 8% 以内。",
+      say: "Your head goes up and down. · 你的头上下动。",
+      mishit: "When your head rises or drops, the bottom of the swing goes with it. You top one and thin the next. 头一上一下，挥杆的最低点也跟着动。这一球剃头，下一球打薄。",
+      detail: `Your head moved ${m.headVertPct.toFixed(0)}% of your height up and down. Under about 8% is steady. 你的头上下移动了身高的 ${m.headVertPct.toFixed(0)}%。约 8% 以内算稳。`,
+      fix: "Pick a height for your chest at address and keep it there until the ball has gone. 瞄球时记住胸口的高度，球飞走之前都别变。",
       focus: "strike consistency",
     });
   if (!Number.isNaN(m.tempoRatio) && m.tempoRatio < 1.8)
     f.push({
       title: "Rushed transition · 过渡太急（抢节奏）",
-      mishit:
-        "you're starting down before the backswing finishes, so the pelvis → torso → hands chain never stacks up — and that last link is where the clubhead nearly doubles its speed. Rush it and you leak both speed and a square face. 上杆还没到顶你就开始下杆，骨盆 → 躯干 → 手的发力链没叠起来——而正是最后这一环，杆头速度几乎翻倍。抢这一下，速度和正杆面都会漏掉。",
-      detail: `tempo ${m.tempoRatio.toFixed(1)}:1 — tour rhythm sits near 3:1 back-to-through, almost regardless of the player · 节奏 ${m.tempoRatio.toFixed(1)}:1，巡回赛的上杆:下杆几乎人人都在 3:1 附近`,
-      fix: "Let the sequence build the speed rather than hitting hard from the top — an unhurried transition, like Rory McIlroy's, lets the pelvis → torso → hands chain load in order. Count '1-2' going back, '1' coming down (~3:1), and pause a hair at the top before you start down. Re-film; tempo drifting toward 3:1 with crisper contact. 让发力顺序去产生速度，而不是从顶点猛抽一下——像罗里·麦克罗伊那样不慌不忙的转换，能让骨盆 → 躯干 → 手依次蓄力。上杆数「1-2」、下杆数「1」（约 3:1），到顶点稍停一丁点再下杆。重拍，节奏往 3:1 靠、触球更扎实。",
+      say: "You rush the top. · 你在顶点太急。",
+      mishit: "You start down before the backswing has finished, so your hands do the work your hips should have started. Speed and a square face both leak. 上杆还没做完你就开始下杆，本该由髋带动的力，变成了手在抢。速度和杆面都会漏掉。",
+      detail: `Going back took ${m.tempoRatio.toFixed(1)} times as long as coming down. Smooth is near 3. 上杆用时是下杆的 ${m.tempoRatio.toFixed(1)} 倍。流畅约为 3 倍。`,
+      fix: "Count one, two going back and one coming down. Let the club stop at the top before you go. 上杆数「一、二」，下杆数「一」。让球杆在顶点停一下再下来。",
       focus: "tempo",
     });
   // Hips sliding past the ball at impact — a target-line (face-on) metric like the sway
@@ -262,10 +263,10 @@ export function flagFaults(m: Metrics): Fault[] {
   if (!swayFired && m.view === "face-on" && m.hipSlideImpactPct > 22)
     f.push({
       title: "Hips slide past the ball instead of turning · 髋部侧滑过球（而非转动）",
-      mishit:
-        "your hips drift toward the target through impact instead of rotating around, so the low point of the arc slides with them and your hands get left behind — that shows up as pushes, blocks, thin/fat contact and lost speed. 触球时你的髋向目标平移而不是绕轴转动，弧线最低点跟着滑走、双手被落在后面——表现为推球、block、打薄/打肥和速度流失。",
-      detail: `hips slide about ${m.hipSlideImpactPct.toFixed(0)}% of body height toward the target by impact — strong turners keep it modest and rotate instead. Lateral position is a face-on estimate, so treat it as a checkpoint. 触球时髋向目标侧滑约 ${m.hipSlideImpactPct.toFixed(0)}%（占身高）——转动好的球手侧移不大、主要靠旋转。侧向位置是正面视角的估算，请当作检查点。`,
-      fix: "Feel your lead hip clear behind you — turn the belt buckle open rather than shoving it toward the target. Drill: swing with a chair or bag just outside your lead hip and turn without bumping into it, head still over the ball. Re-film face-on; more turn, less slide, steadier contact is the win. 感觉前侧髋向身后转开——把皮带扣转开，而不是把它推向目标。练习：在前侧髋外侧放一把椅子或球包，转身时别撞到它，头保持在球上方不动。正面视角重拍——转多一点、滑少一点、触球更稳就说明对了。",
+      say: "Your hips slide instead of turning. · 你的髋在滑，没有转。",
+      mishit: "Your hips drift toward the target through the strike, and your hands get left behind. That gives you pushes, thin ones and lost speed. 触球时髋朝目标平移，手被落在后面。结果是推球、打薄和丢速度。",
+      detail: `Your hips were about ${m.hipSlideImpactPct.toFixed(0)}% of your height past where they started. It is an estimate from the front, so check it by eye. 触球时髋比起始位置多移了身高的约 ${m.hipSlideImpactPct.toFixed(0)}%。这是正面视角的估算，请自己再看一眼。`,
+      fix: "Put a chair or your bag just outside your front hip. Turn without bumping it. 在前侧髋外侧放一把椅子或球包，转身时别撞到它。",
       focus: "strike consistency",
     });
   // Posture faults — the teacher pass. These are the two spine signals that were only
@@ -279,10 +280,10 @@ export function flagFaults(m: Metrics): Fault[] {
   if (m.view === "down-the-line" && m.secondaryTiltDeg > 20)
     f.push({
       title: "Standing up out of posture (early extension) · 起身离位（early extension，提前伸展）",
-      mishit:
-        "through impact your hips push in toward the ball and your chest lifts, so your arms run out of room and have to flip or stall — a prime source of thins, shanks and two-way misses, and the move a down-the-line camera catches most in amateurs. 触球时你的髋顶向球、胸口抬起，手臂没了空间只能翻手或卡住——这是打薄、shank 和左右乱飞的主要来源，也是后方视角最常在业余球手身上拍到的一个动作。",
-      detail: `spine stands up about ${m.secondaryTiltDeg.toFixed(0)}° from address to impact — good players hold that change under ~10°. It's a depth-sensitive single-camera estimate, so treat it as a checkpoint, not a verdict. 脊柱从瞄球到触球起身了约 ${m.secondaryTiltDeg.toFixed(0)}°——好球手把这个变化控制在约 10° 以内。这是受深度影响的单摄像头估算，请当作检查点、而非定论。`,
-      fix: "Keep your backside 'against the wall' through impact instead of thrusting toward the ball. Set up with your trail hip lightly touching a chair (or a stick in the ground) and swing without pushing off it — feel the hips clear behind you and your chest stay down over the ball, the way Adam Scott holds his posture. Re-film down-the-line; the stand-up dropping under ~10° with crisper contact is the win. 触球时让臀部像「贴着墙」，别顶向球。在后侧髋轻轻贴一把椅子（或插一根杆）站好，挥杆时别把它顶开——感觉髋向身后转开、胸口一直压在球上方，像亚当·斯科特那样保持体态。用后方视角重拍——起身量压到约 10° 以内、触球更扎实就说明对了。",
+      say: "You stand up through the ball. · 触球时你站起来了。",
+      mishit: "Your hips push toward the ball and your chest lifts, so your arms run out of room. That gives you thin ones and shanks. 髋顶向球，胸口抬起，手臂就没了空间。结果是打薄和 shank。",
+      detail: `Your spine rose about ${m.secondaryTiltDeg.toFixed(0)}° from address to impact. Under about 10° is good. One camera guesses at this, so check it by eye. 从瞄球到触球，脊柱抬起约 ${m.secondaryTiltDeg.toFixed(0)}°。约 10° 以内算好。单摄像头只能估算，请自己再看一眼。`,
+      fix: "Set up with your backside just touching a chair. Keep touching it until the ball has gone. 站位时让臀部轻贴一把椅子，球飞走之前一直贴着。",
       focus: "posture",
     });
   // Reverse pivot — upper body tilting toward the target at the top — reads face-on;
@@ -290,10 +291,10 @@ export function flagFaults(m: Metrics): Fault[] {
   if (m.view === "face-on" && m.reverseSpineDeg > 14)
     f.push({
       title: "Reverse pivot — leaning toward the target at the top · 反向重心（顶点倒向目标）",
-      mishit:
-        "at the top your upper body tilts toward the target instead of loading behind the ball, so your weight hangs on the lead foot and you fall backward coming down — the recipe for weak, high, fat-or-thin strikes and lost power. 上杆顶点时你的上半身倒向目标、没有压到球后方，重心挂在前脚上，下杆时向后倒——这会打出无力、偏高、打肥或打薄的球，也丢了距离。",
-      detail: `your spine leans about ${m.reverseSpineDeg.toFixed(0)}° toward the target at the top — a loaded backswing tilts slightly away from it. Single-camera tilt is an estimate, so read this as a checkpoint. 上杆顶点时脊柱约倒向目标 ${m.reverseSpineDeg.toFixed(0)}°——蓄好力的上杆会略微倒向远离目标的一侧。单摄像头的倾角只是估算，请当作检查点。`,
-      fix: "Feel your weight move into your trail heel as you turn back, so your spine tilts a touch AWAY from the target at the top — the stacked, loaded-behind-the-ball look of a tour backswing. Drill it slow: half-speed backswings, pause at the top, and check the pressure is under your trail foot before you start down. Re-film face-on; the lean flipping to slightly away from the target is the fix. 上杆时感觉重心压进后脚跟，让顶点的脊柱略微倒向远离目标的一侧——就是巡回赛那种压在球后方、蓄满力的样子。放慢练：半速上杆、到顶点停一下，确认压力在后脚下再下杆。正面视角重拍——顶点的倾斜由倒向目标翻转成略微背离目标，就对了。",
+      say: "You lean the wrong way at the top. · 顶点时你倒向了目标。",
+      mishit: "At the top you tip toward the target, so you fall back coming down. That gives you weak, high ones. 顶点时上身倒向目标，下杆时就会往后倒。结果是又高又没力的球。",
+      detail: `Your spine leans about ${m.reverseSpineDeg.toFixed(0)}° toward the target at the top. It should tip slightly away. One camera guesses at this, so check it by eye. 顶点时脊柱约倒向目标 ${m.reverseSpineDeg.toFixed(0)}°，本应略微偏离目标。单摄像头只能估算，请自己再看一眼。`,
+      fix: "Swing back at half speed and stop at the top. If the weight is not in your back heel, start again. 用一半速度上杆，在顶点停住。重心不在后脚跟，就重来。",
       focus: "posture",
     });
   return f;
@@ -306,11 +307,11 @@ export function watchNotes(m: Metrics): string[] {
   // the borderline band, or the right number seen from the view that can't stand behind it.
   if (Math.abs(m.secondaryTiltDeg) > 15 && !(m.view === "down-the-line" && m.secondaryTiltDeg > 20))
     notes.push(
-      `Spine angle changes ${sign(m.secondaryTiltDeg)}° from address to impact — if you filmed down-the-line, a big stand-up can mean early extension (thins/shanks). Confirm with a clean DTL clip. · 脊柱角度从瞄球到触球变化了 ${sign(m.secondaryTiltDeg)}°——若是后方视角（DTL）拍摄，明显起身可能是提前伸展（early extension，易打薄/打 shank），建议用一段清晰的后方视角再确认。`
+      `Your spine angle changed ${Math.abs(m.secondaryTiltDeg).toFixed(0)}° from address to impact. That can mean standing up through the ball. Film from behind to be sure. 从瞄球到触球，脊柱角度变化了 ${Math.abs(m.secondaryTiltDeg).toFixed(0)}°，可能是触球时站起来了。从后方拍一段再确认。`
     );
   if (m.reverseSpineDeg > 10 && !(m.view === "face-on" && m.reverseSpineDeg > 14))
     notes.push(
-      `Upper body may lean toward the target at the top (~${m.reverseSpineDeg.toFixed(0)}°) — possible reverse pivot; confirm on a DTL clip. · 上杆顶点时上半身可能倒向目标方向（约 ${m.reverseSpineDeg.toFixed(0)}°），可能是反向重心转移（reverse pivot），用后方视角确认一下。`
+      `Your upper body may lean toward the target at the top, by about ${m.reverseSpineDeg.toFixed(0)}°. Film from the front to be sure. 顶点时上半身可能倒向目标约 ${m.reverseSpineDeg.toFixed(0)}°。从正面拍一段再确认。`
     );
   return notes;
 }
@@ -504,7 +505,18 @@ export function swingQuality(frames: Frame[], phases: Phases, fps: number): Qual
   return { ok: true, confidence };
 }
 
-export function analyzeSwing(frames: Frame[], fps: number, times?: number[]): Analysis {
+/**
+ * MediaPipe gives x as a share of the picture's width and y as a share of its height, so on a
+ * portrait clip a sideways centimetre counts for 1.8 upright ones. Put both (and z, which
+ * follows x) in the same unit before measuring anything. `aspect` is width / height.
+ */
+export function squared(frames: Frame[], aspect: number): Frame[] {
+  if (aspect === 1) return frames;
+  return frames.map((f) => f && f.map((p) => ({ ...p, x: p.x * aspect, ...(p.z === undefined ? null : { z: p.z * aspect }) })));
+}
+
+export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect = 1): Analysis {
+  const frames = squared(raw, aspect);
   const det = frames.filter(Boolean).length;
   const phases = detectPhases(frames);
   const ts = times && times.length === frames.length ? times : frames.map((_, i) => i / fps);
@@ -528,5 +540,6 @@ export function analyzeSwing(frames: Frame[], fps: number, times?: number[]): An
     sequence,
     xfactor,
     quality: swingQuality(frames, phases, fps),
+    square: true,
   };
 }

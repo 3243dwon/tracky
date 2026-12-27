@@ -1,21 +1,24 @@
 import type { Metadata, Viewport } from "next";
-import Smooth from "@/components/Smooth";
-import Intro from "@/components/Intro";
+import { LangProvider } from "@/components/Lang";
+import "@fontsource-variable/schibsted-grotesk";
 import "./globals.css";
 
-const TITLE = "Tracky — on-device golf swing lab";
+const TITLE = "Tracky: see the swing you can't feel";
 const DESCRIPTION =
-  "Golf swing analysis in the browser: skeleton + hand-tracer slow-mo, tempo, hand speed, kinematic sequence and swing-to-swing consistency. Runs entirely on your device — your video never uploads.";
+  "A golf swing is over in 1.2 seconds. Film it on your phone and find the one thing to fix. It runs in your browser, and your video never leaves your device.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://swing-cv-web.vercel.app"),
+  metadataBase: new URL("https://tracky816.vercel.app"),
   title: TITLE,
   description: DESCRIPTION,
   applicationName: "Tracky",
+  alternates: { canonical: "/" },
   openGraph: {
     title: TITLE,
     description: DESCRIPTION,
     url: "/",
+    locale: "en",
+    alternateLocale: "zh_CN",
     siteName: "Tracky",
     type: "website",
   },
@@ -29,16 +32,14 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#060a07",
+  themeColor: "#e4ebe5",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
-        <Intro />
-        <Smooth />
-        {children}
+        <LangProvider>{children}</LangProvider>
       </body>
     </html>
   );

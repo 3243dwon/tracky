@@ -13,8 +13,8 @@
 //
 // Everything stored is strings / numbers / typed-arrays — NO Blob — which is the
 // reliable path on iOS Safari. Nothing leaves the device.
-import type { Analysis, Frame, LM, PhaseName } from "./analysis";
-import type { ClubAnalysis, Hand } from "./club";
+import { computeMetrics, computeSpeed, flagFaults, squared, watchNotes, type Analysis, type Frame, type LM, type PhaseName } from "./analysis";
+import { analyzeClubPath, type ClubAnalysis, type Hand } from "./club";
 import type { Club } from "./pace";
 import type { Outcome } from "./outcome";
 
@@ -51,6 +51,7 @@ export type SavedMeta = {
   // no SCHEMA bump needed (meta isn't schema-gated on read; see getPayload/listMeta).
   handAtSave?: Hand; // R | L — handedness used for the club verdict's feel-cue
   clubAtSave?: Club; // driver | iron | wedge | putt — scales the hand-speed band
+  square?: true; // see Analysis.square
   outcomeAtSave?: Outcome; // what the user said the ball did (relates to, never claims, the read)
 };
 
@@ -180,7 +181,61 @@ export async function saveSwing(meta: SavedMeta, payload: SavedPayload): Promise
   });
 }
 
+/**
+ * Swings saved before Analysis.square were measured with sideways movement stretched by the
+ * shape of the clip. Their tracked bodies were saved too, so measure them again, or a trend
+ * would compare two different rulers. Rotation is a ratio of two sideways numbers, so the
+ * sequence and turn stand.
+ */
+export function remeasure(meta: SavedMeta, payload: SavedPayload): { meta: SavedMeta; payload: SavedPayload } {
+  const { analysis: a, club, width, height, times, fps } = payload;
+  const aspect = width / height;
+  if (a.square || !(aspect > 0) || !Number.isFinite(aspect)) return { meta: { ...meta, square: true }, payload };
+  const raw = decodeFramesXY(payload.frames);
+  const frames = squared(raw, aspect);
+  if (!frames.some(Boolean)) return { meta: { ...meta, square: true }, payload };
+  const metrics = computeMetrics(frames, a.phases, fps);
+  const speed = a.speed && (computeSpeed(frames, times, a.phases) ?? a.speed);
+  const analysis: Analysis = {
+    ...a,
+    metrics,
+    speed,
+    sequence: a.sequence && speed ? { ...a.sequence, hands: speed.v } : a.sequence,
+    faults: flagFaults(metrics),
+    notes: watchNotes(metrics),
+    square: true,
+  };
+  return {
+    meta: { ...meta, view: metrics.view, peakBh: speed ? speed.peak : null, square: true },
+    payload: { ...payload, analysis, club: club && analyzeClubPath(club.path, raw, a.phases, meta.handAtSave ?? "R", aspect) },
+  };
+}
+
+let upgrading: Promise<void> | null = null;
+/** Bring older saved swings up to date, once per visit. A swing that fails stays as it was. */
+function upgrade(): Promise<void> {
+  return (upgrading ??= (async () => {
+    for (const meta of (await readMeta()).filter((m) => !m.square)) {
+      try {
+        const payload = await getPayload(meta.id);
+        if (!payload) continue;
+        const next = remeasure(meta, payload);
+        await saveSwing(next.meta, next.payload);
+      } catch {
+        /* leave it as saved */
+      }
+    }
+  })().finally(() => {
+    upgrading = null;
+  }));
+}
+
 export async function listMeta(): Promise<SavedMeta[]> {
+  await upgrade();
+  return readMeta();
+}
+
+async function readMeta(): Promise<SavedMeta[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const out: SavedMeta[] = [];

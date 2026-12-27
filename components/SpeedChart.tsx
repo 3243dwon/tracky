@@ -4,12 +4,11 @@ import { useState, useEffect } from "react";
 import type { Analysis } from "@/lib/analysis";
 import { gradeHandSpeed } from "@/lib/grade";
 import type { Club } from "@/lib/pace";
-import { useInView } from "./useInView";
-
-// Canonical conversion lives in lib/units (shared with trends + pace so the
-// number never drifts); re-exported here so existing imports keep resolving.
-export { bhToMph } from "@/lib/units";
 import { bhToMph } from "@/lib/units";
+import Fig from "./Fig";
+import { useLang } from "./Lang";
+import { useInView } from "./useInView";
+import { useWidth } from "./useWidth";
 
 export default function SpeedChart({
   analysis,
@@ -22,10 +21,12 @@ export default function SpeedChart({
   onHeightCm: (v: number) => void;
   club?: Club | null;
 }) {
+  const { t, bi } = useLang();
   const { ref, inView } = useInView<HTMLDivElement>(0.25);
+  const { ref: box, width: W } = useWidth<HTMLDivElement>();
   // Local editable buffer so you can actually TYPE a height: the field holds raw
-  // keystrokes and only clamps to 120–220 on blur/Enter — the old code clamped on
-  // every keystroke, so typing "180" snapped to 120 the instant you hit "1".
+  // keystrokes and only clamps to 120–220 on blur/Enter. Clamping on every keystroke
+  // snapped "180" to 120 the instant you hit "1".
   const [heightBuf, setHeightBuf] = useState(String(heightCm));
   useEffect(() => {
     setHeightBuf(String(heightCm));
@@ -41,12 +42,11 @@ export default function SpeedChart({
 
   const t0 = Math.max(sp.t[0], analysis.times.address - 0.15);
   const t1 = Math.min(sp.t[sp.t.length - 1], analysis.times.finish + 0.2);
-  const W = 600;
-  const H = 210;
-  const padL = 46;
-  const padR = 12;
-  const padT = 16;
-  const padB = 26;
+  const H = 220;
+  const padL = 32;
+  const padR = 8;
+  const padT = 22;
+  const padB = 12;
 
   const pts: [number, number][] = [];
   let vmax = 0;
@@ -59,21 +59,23 @@ export default function SpeedChart({
   if (pts.length < 4) return null;
   vmax = Math.max(vmax * 1.15, 1);
 
-  const X = (t: number) => padL + ((t - t0) / (t1 - t0)) * (W - padL - padR);
+  const X = (s: number) => padL + ((s - t0) / (t1 - t0)) * (W - padL - padR);
   const Y = (v: number) => H - padB - (v / vmax) * (H - padT - padB);
 
-  const line = pts.map(([t, v], i) => `${i ? "L" : "M"}${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  const line = pts.map(([s, v], i) => `${i ? "L" : "M"}${X(s).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
   const area = `${line} L${X(pts[pts.length - 1][0]).toFixed(1)},${Y(0)} L${X(pts[0][0]).toFixed(1)},${Y(0)} Z`;
 
   const peakMph = bhToMph(sp.peak, heightCm);
   const impactMph = bhToMph(sp.impact, heightCm);
   const gridVals = [vmax * 0.75, vmax * 0.5, vmax * 0.25].map((v) => Math.round(v));
+  const hsg = gradeHandSpeed(sp.peak, club);
 
-  const marker = (t: number, label: string) =>
-    t >= t0 && t <= t1 ? (
-      <g key={label}>
-        <line x1={X(t)} y1={padT} x2={X(t)} y2={H - padB} className="vline" />
-        <text x={X(t) + 4} y={padT + 9} className="axis">
+  // Top reads leftwards of its line and impact rightwards, so the two can't collide.
+  const marker = (s: number, label: string, side: "start" | "end") =>
+    s >= t0 && s <= t1 ? (
+      <g>
+        <line x1={X(s)} y1={padT - 8} x2={X(s)} y2={H - padB} className="vline" />
+        <text x={X(s) + (side === "start" ? 6 : -6)} y={padT - 4} textAnchor={side} className="strong">
           {label}
         </text>
       </g>
@@ -81,32 +83,46 @@ export default function SpeedChart({
 
   return (
     <div ref={ref}>
-      <div className="statrow">
-        <div className="stat">
-          <div className="k">Peak hand speed 手部峰值速度</div>
-          <div className="v num">
-            ~{peakMph.toFixed(0)} <small>mph</small>
-          </div>
-          {(() => {
-            const hsg = gradeHandSpeed(sp.peak, club);
-            return hsg ? (
-              <span className={`grade ${hsg.level}`}>
-                {hsg.en} {hsg.zh} · rough 粗略
-              </span>
-            ) : null;
-          })()}
-        </div>
-        <div className="stat">
-          <div className="k">At impact 触球瞬间</div>
-          <div className="v num">
-            ~{impactMph.toFixed(0)} <small>mph</small>
-          </div>
-        </div>
-        <div className="stat heightin">
-          <div className="k">Your height 身高<small> · scales mph 换算用</small></div>
-          <div className="v">
+      <div ref={box}>
+        <svg className="chart" viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label={t("Hand speed over the swing, in mph", "整次挥杆的手部速度，单位 mph")}>
+          {gridVals.map((v) => (
+            <g key={v}>
+              <line x1={padL} y1={Y(v)} x2={W - padR} y2={Y(v)} className="grid" />
+              <text x={padL - 8} y={Y(v) + 4} textAnchor="end">
+                {v}
+              </text>
+            </g>
+          ))}
+          <line x1={padL} y1={Y(0)} x2={W - padR} y2={Y(0)} className="grid" />
+          <text x={padL - 8} y={Y(0) + 4} textAnchor="end">
+            0
+          </text>
+          {marker(analysis.times.top, t("Top", "顶点"), "end")}
+          {marker(analysis.times.impact, t("Impact", "触球"), "start")}
+          <path d={area} fill="var(--wash)" />
+          <path
+            d={line}
+            className="trace"
+            pathLength={100}
+            style={{ strokeDasharray: 100, strokeDashoffset: inView ? 0 : 100, transition: "stroke-dashoffset 0.8s cubic-bezier(.16,1,.3,1)" }}
+          />
+          <circle cx={X(analysis.times.impact)} cy={Y(impactMph)} r="6" className="strike" />
+        </svg>
+      </div>
+
+      <div className="figs three" style={{ marginTop: 28 }}>
+        <Fig
+          k={t("Peak, rough", "峰值，粗略")}
+          v={`~${peakMph.toFixed(0)}`}
+          unit="mph"
+          grade={hsg ? { level: hsg.level, word: bi(hsg) } : null}
+        />
+        <Fig k={t("At impact, rough", "触球瞬间，粗略")} v={`~${impactMph.toFixed(0)}`} unit="mph" />
+        <div className="fig">
+          <div className="k">{t("Your height sets the mph", "用身高换算 mph")}</div>
+          <div className="height">
             <input
-              className="num"
+             
               type="number"
               inputMode="numeric"
               min={120}
@@ -117,66 +133,21 @@ export default function SpeedChart({
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
-              aria-label="your height in centimetres"
+              aria-label={t("Your height in centimetres", "你的身高（厘米）")}
             />
-            <small> cm</small>
+            <span>cm</span>
           </div>
           <input
-            className="heightrange"
             type="range"
             min={120}
             max={220}
             step={1}
             value={heightCm}
             onChange={(e) => onHeightCm(Number(e.target.value))}
-            aria-label="adjust your height in centimetres"
+            aria-label={t("Adjust your height in centimetres", "调整你的身高（厘米）")}
           />
         </div>
       </div>
-
-      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="hand speed over the swing">
-        <defs>
-          <linearGradient id="spfill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(255,176,86,0.35)" />
-            <stop offset="100%" stopColor="rgba(255,176,86,0)" />
-          </linearGradient>
-        </defs>
-        {gridVals.map((v) => (
-          <g key={v}>
-            <line x1={padL} y1={Y(v)} x2={W - padR} y2={Y(v)} className="grid" />
-            <text x={padL - 6} y={Y(v) + 3} textAnchor="end" className="axis">
-              {v}
-            </text>
-          </g>
-        ))}
-        <text x={padL - 6} y={Y(0) + 3} textAnchor="end" className="axis">
-          0
-        </text>
-        {marker(analysis.times.top, "top")}
-        {marker(analysis.times.impact, "impact")}
-        <path d={area} fill="url(#spfill)" style={{ opacity: inView ? 1 : 0, transition: "opacity 0.9s ease 0.9s" }} />
-        <path
-          d={line}
-          className="trace tracer"
-          pathLength={100}
-          style={{ strokeDasharray: 100, strokeDashoffset: inView ? 0 : 100, transition: "stroke-dashoffset 1.4s ease 0.1s" }}
-        />
-        <g style={{ opacity: inView ? 1 : 0, transition: "opacity 0.5s ease 1.2s" }}>
-          <circle cx={X(sp.peakT)} cy={Y(peakMph)} r="4" className="peak" />
-          <text x={Math.min(X(sp.peakT) + 6, W - 70)} y={Y(peakMph) - 6} className="axis bright">
-            peak
-          </text>
-        </g>
-      </svg>
-
-      <p className="note">
-        Hands ≠ clubhead: the shaft&apos;s lever multiplies hand speed several-fold, and measuring the club needs club
-        tracking or a launch monitor. What this number is good for: comparing <b>your own swings</b> to each other —
-        speeds scale from your height, so they&apos;re ~estimates, but consistent ones.
-        <br />
-        手 ≠ 杆头：杆身的杠杆会把手速放大好几倍，要测杆头得用杆头追踪或弹道测量仪。这个数字真正有用的地方：拿
-        <b>你自己的不同挥杆</b>互相比较——速度是按你的身高换算的，所以是「估算值」，但彼此之间是一致可比的。
-      </p>
     </div>
   );
 }

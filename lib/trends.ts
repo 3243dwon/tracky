@@ -193,39 +193,39 @@ function headline(metas: SavedMeta[], tempo: MetricTrend, speed: MetricTrend): {
     if (metas.length === 0) return null;
     const left = MIN_FOR_TREND - metas.length;
     return {
-      en: `${metas.length} swing${metas.length > 1 ? "s" : ""} saved — film ${left} more to unlock your trend. Repeatability is the whole game.`,
-      zh: `已保存 ${metas.length} 次挥杆——再拍 ${left} 次就能看到趋势。可重复性才是关键。`,
+      en: `${metas.length} swing${metas.length > 1 ? "s" : ""} saved. Film ${left} more to see a trend.`,
+      zh: `已保存 ${metas.length} 次挥杆。再拍 ${left} 次就能看到趋势。`,
     };
   }
 
   if (tempo.dir === "improving")
     return {
-      en: `Your tempo is settling toward a smooth 3:1 — recent swings average ${fmt(tempo.mean, tempo.unit)}. Keep grooving that transition.`,
-      zh: `你的节奏正在向流畅的 3:1 靠拢——近期平均 ${fmt(tempo.mean, tempo.unit)}。继续把这个转换练成习惯。`,
+      en: `Your tempo is settling toward a smooth 3:1. Lately it averages ${fmt(tempo.mean, tempo.unit)}.`,
+      zh: `你的节奏正在靠近流畅的 3:1，近期平均 ${fmt(tempo.mean, tempo.unit)}。`,
     };
 
   const tempoVals = tempo.points.map((p) => p.value);
   if (repeatability(tempoVals) === "tightening")
     return {
-      en: `Your tempo is getting more repeatable — the spread across your last ${tempoVals.length} swings is tightening. That's exactly the skill that lowers scores.`,
-      zh: `你的节奏越来越稳定——最近 ${tempoVals.length} 次挥杆的波动在收窄。这正是能降低杆数的能力。`,
+      en: `Your tempo is getting more repeatable. The spread over your last ${tempoVals.length} swings is tightening.`,
+      zh: `你的节奏越来越稳定，最近 ${tempoVals.length} 次挥杆的波动在收窄。`,
     };
 
   if (speed.dir === "improving" && speed.latest != null)
     return {
-      en: `Hand speed is trending up — recent swings peak around ${fmt(speed.mean, speed.unit)}. Make sure it's not costing you repeatability.`,
-      zh: `手部速度在上升——近期峰值约 ${fmt(speed.mean, speed.unit)}。注意别为了速度牺牲了稳定性。`,
+      en: `Hand speed is trending up, to about ${fmt(speed.mean, speed.unit)} lately. Check that your tempo still repeats.`,
+      zh: `手部速度在上升，近期约 ${fmt(speed.mean, speed.unit)}。看看节奏是否还稳。`,
     };
 
   if (tempo.dir === "declining")
     return {
-      en: `Your tempo has drifted to ${fmt(tempo.latest ?? tempo.mean, tempo.unit)} lately — a few calm-transition reps would pull it back toward 3:1.`,
-      zh: `最近你的节奏漂到了 ${fmt(tempo.latest ?? tempo.mean, tempo.unit)}——练几次平稳转换就能拉回 3:1 附近。`,
+      en: `Your tempo has drifted to ${fmt(tempo.latest ?? tempo.mean, tempo.unit)}. Count one, two back and one down.`,
+      zh: `你的节奏漂到了 ${fmt(tempo.latest ?? tempo.mean, tempo.unit)}。上杆数「一、二」，下杆数「一」。`,
     };
 
   return {
-    en: `Steady across ${metas.length} swings — tempo holding near ${fmt(tempo.mean, tempo.unit)}. Consistency like this is what transfers to the course.`,
-    zh: `${metas.length} 次挥杆都很稳——节奏保持在 ${fmt(tempo.mean, tempo.unit)} 附近。这种一致性才能带到球场上。`,
+    en: `Steady across ${metas.length} swings, with tempo near ${fmt(tempo.mean, tempo.unit)}.`,
+    zh: `${metas.length} 次挥杆都很稳，节奏在 ${fmt(tempo.mean, tempo.unit)} 附近。`,
   };
 }
 
