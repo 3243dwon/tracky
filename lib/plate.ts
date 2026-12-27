@@ -1,7 +1,7 @@
 // The swing as one multi-flash photograph: the camera stays open, a light fires at even
 // steps, and every flash leaves one line where the club was. Even steps in time mean the
 // gaps between lines are speed, which is the whole reason to draw it.
-import { L_ANK, L_HIP, L_SH, L_WRIST, NOSE, R_ANK, R_HIP, R_SH, R_WRIST, type Analysis, type Frame } from "./analysis";
+import { L_ANK, L_HIP, L_SH, L_WRIST, NOSE, R_ANK, R_HIP, R_SH, R_WRIST, type Analysis, type Frame, type LM } from "./analysis";
 
 export type P = [number, number];
 /** A body in units of its own height: feet at y = 0, up is negative. */
@@ -13,8 +13,8 @@ export type Plate = {
   end: number;
   /** seconds between flashes */
   step: number;
-  /** lines are the shaft, or the arms when the club could not be traced */
-  of: "club" | "arms";
+  /** lines are the shaft, or the arms when the club could not be traced, or a pretend club */
+  of: "club" | "arms" | "pretend";
   flashes: Flash[];
   strike: Flash | null;
   box: { x: number; y: number; w: number; h: number };
@@ -27,57 +27,154 @@ const USED = [NOSE, L_SH, R_SH, L_ELB, R_ELB, L_WRIST, R_WRIST, L_HIP, R_HIP, L_
 /** Longest hole in the track that a body may be drawn across, in seconds. */
 const MAX_GAP = 0.1;
 
+/** A pretend swing is caught live, often by a slow camera, and drawn at even steps in between. */
+const LIVE_GAP = 0.15;
+const LIVE_STEP = 1 / 60;
+const CLUB = 0.46;
+
 const mix = (a: P, b: P, k: number): P => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 const mid = (a: P, b: P) => mix(a, b, 0.5);
 
-export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number } | null)[] | null): Plate | null {
+/** Where a body stands in a picture, in pixels: its height, and the ground between its feet. */
+export type Stance = { tall: number; footY: number; midX: number; legs: boolean };
+
+/** A laptop camera rarely sees the feet. Then the height comes from head to hip, and no legs are drawn. */
+export function stance(f: LM[], width: number, height: number, legs = legsSeen(f)): Stance {
+  const mx = (a: number, b: number) => ((f[a].x + f[b].x) / 2) * width;
+  if (legs) {
+    const footY = Math.max(f[L_ANK].y, f[R_ANK].y) * height;
+    return { legs, footY, midX: mx(L_ANK, R_ANK), tall: (footY - f[NOSE].y * height) * 1.08 };
+  }
+  const hipY = ((f[L_HIP].y + f[R_HIP].y) / 2) * height;
+  const tall = (hipY - f[NOSE].y * height) / 0.41;
+  return { legs, footY: hipY + 0.51 * tall, midX: mx(L_HIP, R_HIP), tall };
+}
+
+export const legsSeen = (f: LM[]) =>
+  [L_KNEE, R_KNEE, L_ANK, R_ANK].every((n) => (f[n].visibility ?? 1) > 0.4 && f[n].y < 1.02);
+
+/** The drawn figure, from the joints it is made of. */
+export function toBody(p: Record<number, P>, legs = true): Body {
+  return {
+    head: p[NOSE],
+    hands: mid(p[L_WRIST], p[R_WRIST]),
+    torso: [p[R_SH], p[L_SH], p[L_HIP], p[R_HIP]],
+    limbs: legs
+      ? [
+          [p[L_HIP], p[L_KNEE], p[L_ANK]],
+          [p[R_HIP], p[R_KNEE], p[R_ANK]],
+        ]
+      : [],
+    arms: [
+      [p[L_SH], p[L_ELB], p[L_WRIST]],
+      [p[R_SH], p[R_ELB], p[R_WRIST]],
+    ],
+  };
+}
+
+/** With no club in the hands, a line of a club's length carries straight on from the forearms. */
+export function pretendClub(b: Body): [P, P] {
+  const elbows = mid(b.arms[0][1], b.arms[1][1]);
+  const [dx, dy] = [b.hands[0] - elbows[0], b.hands[1] - elbows[1]];
+  const k = CLUB / (Math.hypot(dx, dy) || 1);
+  return [b.hands, [b.hands[0] + dx * k, b.hands[1] + dy * k]];
+}
+
+/**
+ * The pretend club through a whole swing. A live camera gives a dozen to thirty uneven looks a
+ * second, so the grip and the angle are steadied over neighbouring frames and then carried
+ * smoothly from one to the next.
+ */
+export function pretendPath(ts: number[], lines: [P, P][]): (t: number) => [P, P] {
+  let turn = 0;
+  const raw = lines.map(([h, tip], i) => {
+    let a = Math.atan2(tip[1] - h[1], tip[0] - h[0]);
+    if (i) a += 2 * Math.PI * Math.round((turn - a) / (2 * Math.PI)); // the short way round
+    turn = a;
+    return [h[0], h[1], a];
+  });
+  const calm = raw.map((_, i) => {
+    let w = 0;
+    const s = [0, 0, 0];
+    raw.forEach((v, j) => {
+      const k = Math.exp(-(((ts[j] - ts[i]) / 0.035) ** 2) / 2);
+      w += k;
+      v.forEach((x, n) => (s[n] += x * k));
+    });
+    return s.map((x) => x / w);
+  });
+  const slope = (i: number, n: number) => {
+    const [a, b] = [Math.max(0, i - 1), Math.min(ts.length - 1, i + 1)];
+    return b > a ? (calm[b][n] - calm[a][n]) / (ts[b] - ts[a]) : 0;
+  };
+  return (t) => {
+    let j = ts.findIndex((x) => x >= t);
+    if (j < 0) j = ts.length - 1;
+    const i = Math.max(0, j - 1);
+    const len = ts[j] - ts[i];
+    const u = len ? Math.min(1, Math.max(0, (t - ts[i]) / len)) : 0;
+    const [x, y, a] = [0, 1, 2].map(
+      (n) =>
+        (1 + 2 * u) * (1 - u) ** 2 * calm[i][n] +
+        u * (1 - u) ** 2 * len * slope(i, n) +
+        u * u * (3 - 2 * u) * calm[j][n] +
+        u * u * (u - 1) * len * slope(j, n)
+    );
+    return [
+      [x, y],
+      [x + CLUB * Math.cos(a), y + CLUB * Math.sin(a)],
+    ];
+  };
+}
+
+/** One tracked frame as a figure standing at `s`. */
+export function bodyAt(f: LM[], width: number, height: number, s: Stance): Body {
+  const at = (n: number): P => [(f[n].x * width - s.midX) / s.tall, (f[n].y * height - s.footY) / s.tall];
+  return toBody(Object.fromEntries(USED.map((n) => [n, at(n)])), s.legs);
+}
+
+export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number } | null)[] | "pretend" | null): Plate | null {
+  const pretend = club === "pretend";
+  const maxGap = pretend ? LIVE_GAP : MAX_GAP;
   const { frames, times, width, height } = src;
   const { address, top, impact, finish } = a.times;
   if (!(finish > address)) return null;
-  const seen = times.flatMap((t, i) => (frames[i] && t >= address - MAX_GAP && t <= finish + MAX_GAP ? [i] : []));
+  const seen = times.flatMap((t, i) => (frames[i] && t >= address - maxGap && t <= finish + maxGap ? [i] : []));
   if (seen.length < 4) return null;
 
-  const base = frames[seen[0]]!;
-  const footY = Math.max(base[L_ANK].y, base[R_ANK].y) * height;
-  const midX = ((base[L_ANK].x + base[R_ANK].x) / 2) * width;
-  const tall = (footY - base[NOSE].y * height) * 1.08;
+  const legs = seen.filter((i) => legsSeen(frames[i]!)).length > seen.length / 2;
+  const { footY, midX, tall } = stance(frames[seen[0]]!, width, height, legs);
   if (!(tall > 0)) return null;
   const pt = (p: { x: number; y: number }): P => [(p.x * width - midX) / tall, (p.y * height - footY) / tall];
 
-  const useClub = !!club && seen.filter((i) => club[i]).length > seen.length / 2;
+  const path = pretend ? null : (club as ({ x: number; y: number } | null)[] | null);
+  const swung = pretend
+    ? pretendPath(
+        seen.map((i) => times[i]),
+        seen.map((i) => pretendClub(bodyAt(frames[i]!, width, height, { footY, midX, tall, legs })))
+      )
+    : null;
+  const useClub = !!path && seen.filter((i) => path[i]).length > seen.length / 2;
   const at: Plate["at"] = (t) => {
     let hi = seen.findIndex((i) => times[i] >= t);
     if (hi < 0) hi = seen.length - 1;
     const j = seen[hi];
     const i = seen[Math.max(0, times[j] > t ? hi - 1 : hi)];
     const gap = times[j] - times[i];
-    if (gap > MAX_GAP || Math.abs(times[i] - t) > MAX_GAP) return null; // no body where none was tracked
+    if (gap > maxGap || Math.abs(times[i] - t) > maxGap) return null; // no body where none was tracked
     const k = gap > 0 ? (t - times[i]) / gap : 0;
     const f = frames[i]!;
     const g = frames[j]!;
     const p = Object.fromEntries(USED.map((n) => [n, mix(pt(f[n]), pt(g[n]), k)])) as Record<number, P>;
     const hands = mid(p[L_WRIST], p[R_WRIST]);
-    const c0 = club?.[i];
-    const c1 = club?.[j];
+    const c0 = path?.[i];
+    const c1 = path?.[j];
+    const body = toBody(p, legs);
     let line: [P, P] | null = null;
-    if (!useClub) line = [mid(p[L_SH], p[R_SH]), hands];
+    if (swung) line = swung(t);
+    else if (!useClub) line = [mid(p[L_SH], p[R_SH]), hands];
     else if (c0 && c1) line = [hands, mix(pt(c0), pt(c1), k)];
-    return {
-      line,
-      body: {
-        head: p[NOSE],
-        hands,
-        torso: [p[R_SH], p[L_SH], p[L_HIP], p[R_HIP]],
-        limbs: [
-          [p[L_HIP], p[L_KNEE], p[L_ANK]],
-          [p[R_HIP], p[R_KNEE], p[R_ANK]],
-        ],
-        arms: [
-          [p[L_SH], p[L_ELB], p[L_WRIST]],
-          [p[R_SH], p[R_ELB], p[R_WRIST]],
-        ],
-      },
-    };
+    return { line, body };
   };
 
   const inside = seen.filter((i) => times[i] >= address && times[i] <= finish);
@@ -85,7 +182,10 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
     const line = at(t)?.line;
     return line ? { t, line, part: t <= top ? "back" : t <= impact ? "down" : "through" } : null;
   };
-  const flashes = inside.flatMap((i) => flash(times[i]) ?? []);
+  const when = pretend
+    ? Array.from({ length: Math.floor((finish - address) / LIVE_STEP) + 1 }, (_, i) => address + i * LIVE_STEP)
+    : inside.map((i) => times[i]);
+  const flashes = when.flatMap((t) => flash(t) ?? []);
   const steps = inside.slice(1).map((i, k) => times[i] - times[inside[k]]).sort((x, y) => x - y);
   const strike = flash(impact);
 
@@ -102,11 +202,11 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
   return {
     start: address,
     end: finish,
-    step: steps[Math.floor(steps.length / 2)] ?? 0,
-    of: useClub ? "club" : "arms",
+    step: pretend ? LIVE_STEP : (steps[Math.floor(steps.length / 2)] ?? 0),
+    of: pretend ? "pretend" : useClub ? "club" : "arms",
     flashes,
     strike,
-    box: { x, y, w: Math.max(...xs) + pad - x, h: Math.max(0.03, ...ys) + pad - y },
+    box: { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...(legs ? [0.03] : []), ...ys) + pad - y },
     at,
   };
 }

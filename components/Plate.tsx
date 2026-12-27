@@ -47,12 +47,12 @@ export default function Plate({
 }: {
   analysis: Analysis;
   track: Track;
-  club: ClubAnalysis | null;
+  club: ClubAnalysis | "pretend" | null;
   note?: React.ReactNode;
 }) {
   const { t: tr, bi } = useLang();
   // A weak club trace would draw a shaft that wasn't there.
-  const path = club && club.coveragePct >= 45 && club.quality >= 0.4 ? club.path : null;
+  const path = club === "pretend" ? club : club && club.coveragePct >= 45 && club.quality >= 0.4 ? club.path : null;
   const plate = useMemo(() => makePlate(analysis, track, path), [analysis, track, path]);
   const { address, impact } = analysis.times;
   const [now, setNow] = useState(impact);
@@ -124,7 +124,7 @@ export default function Plate({
       >
         <Fan plate={plate} upto={drawn} />
         {live && <Figure body={live.body} />}
-        {live?.line && plate.of === "club" && <path className="shaft" d={d(live.line)} />}
+        {live?.line && plate.of !== "arms" && <path className="shaft" d={d(live.line)} />}
         {struck && <path className="strike" d={d(strike.line)} />}
       </svg>
       <div className="scrub">
@@ -162,7 +162,12 @@ export default function Plate({
         </div>
       </div>
       <figcaption className="note">
-        {plate.of === "club"
+        {plate.of === "pretend"
+          ? tr(
+              `A line every 1/${flashEvery} second, filled in between camera frames. The club is pretend: it carries straight on from your forearms. Wide gaps are speed.`,
+              `每 1/${flashEvery} 秒一条线，摄像头帧之间补齐。球杆是假想的，顺着前臂延伸出去。间隔越宽，速度越快。`
+            )
+          : plate.of === "club"
           ? tr(`One line every 1/${flashEvery} second. Wide gaps are speed.`, `每 1/${flashEvery} 秒一条线，间隔越宽，速度越快。`)
           : tr(`Your arms, every 1/${flashEvery} second. Wide gaps are speed.`, `每 1/${flashEvery} 秒画一次手臂，间隔越宽，速度越快。`)}{" "}
         {note}

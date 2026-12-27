@@ -38,6 +38,7 @@ import ComparePanel from "@/components/ComparePanel";
 import Home from "@/components/Home";
 import { useLang } from "@/components/Lang";
 import Library from "@/components/Library";
+import Live from "@/components/Live";
 import Results from "@/components/Results";
 import { BigLine } from "@/components/BigLine";
 
@@ -49,7 +50,7 @@ type CompareData = {
 };
 
 // Each screen has its own address, so the browser's Back button moves inside the app.
-type View = "" | "sample" | "swing" | "reading" | "library" | "compare";
+type View = "" | "camera" | "sample" | "swing" | "reading" | "library" | "compare";
 const readView = () => window.location.hash.slice(1).replace("demo", "sample") as View;
 
 const isVideo = (f: File) => (f.type ? f.type.startsWith("video/") : /\.(mp4|mov|m4v|webm|avi|mkv|3gp)$/i.test(f.name));
@@ -74,7 +75,7 @@ export default function Page() {
   const [hand, setHandState] = useState<Hand>("R"); // global, persisted — default R = today's behavior
   const [clubs, setClubs] = useState<Record<string, Club>>({}); // per-swing, keyed by swing id
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({}); // per-swing
-  const [overlay, setOverlay] = useState<"none" | "library" | "compare">("none");
+  const [overlay, setOverlay] = useState<"none" | "library" | "compare" | "camera">("none");
   const [compare, setCompare] = useState<CompareData | null>(null);
   const [toast, setToast] = useState<Bi | null>(null);
   const [savedTick, setSavedTick] = useState(0);
@@ -96,7 +97,7 @@ export default function Page() {
     const savedHand = localStorage.getItem("swingcv-hand");
     if (savedHand === "R" || savedHand === "L") setHandState(savedHand);
     if (readView() === "sample") loadDemo();
-    else if (readView() === "library") setOverlay("library");
+    else if (readView() === "library" || readView() === "camera") setOverlay(readView() as "library" | "camera");
     // The other screens can't be reopened from an address alone.
     else if (readView()) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
@@ -130,7 +131,7 @@ export default function Page() {
     const onPop = () => {
       const to = readView();
       readRef.current?.stop.abort();
-      if (to === "library") return setOverlay("library");
+      if (to === "library" || to === "camera") return setOverlay(to);
       if (to === "compare") return setOverlay(compare ? "compare" : "library");
       setOverlay("none");
       if (to === "sample") return loadDemo();
@@ -525,7 +526,8 @@ export default function Page() {
   const pick = () => fileRef.current?.click();
   const cur = swings[sel];
   const reading = stage === "model" || stage === "scanning" || stage === "processing";
-  const inLibrary = overlay !== "none";
+  const inLibrary = overlay === "library" || overlay === "compare";
+  const covered = overlay !== "none";
 
   const nav = (
     <nav aria-label={t("Main", "主导航")}>
@@ -545,7 +547,7 @@ export default function Page() {
         Track·Y
       </button>
       <div className="row" style={{ flexWrap: "nowrap" }}>
-        {(inLibrary || (cur && stage === "idle")) && (
+        {cur && (covered || stage === "idle") && (
           <button
             className="chip"
             onClick={() => {
@@ -597,11 +599,29 @@ export default function Page() {
       )}
       {overlay === "compare" && compare && <ComparePanel nav={nav} a={compare.a} b={compare.b} onClose={() => setOverlay("library")} />}
 
-      {!inLibrary && stage === "idle" && (
-        <Home key={savedTick} nav={nav} onPick={pick} onSample={loadDemo} onOpen={handleReopen} onLibrary={() => setOverlay("library")} />
+      {overlay === "camera" && (
+        <Live
+          nav={nav}
+          onPick={pick}
+          onSample={() => {
+            setOverlay("none");
+            loadDemo();
+          }}
+        />
       )}
 
-      {!inLibrary && stage === "error" && (
+      {!covered && stage === "idle" && (
+        <Home
+          key={savedTick}
+          nav={nav}
+          onCamera={() => {
+            setOverlay("camera");
+            window.scrollTo({ top: 0 });
+          }}
+          onPick={pick} onSample={loadDemo} onOpen={handleReopen} onLibrary={() => setOverlay("library")} />
+      )}
+
+      {!covered && stage === "error" && (
         <div className="head">
           {nav}
           <div className="finding">
@@ -618,7 +638,7 @@ export default function Page() {
         </div>
       )}
 
-      {!inLibrary && reading && (
+      {!covered && reading && (
         <div className="head">
           {nav}
           <div className="finding" role="status">
@@ -637,7 +657,7 @@ export default function Page() {
         </div>
       )}
 
-      {!inLibrary && stage === "done" && cur && (
+      {!covered && stage === "done" && cur && (
         <Results
           nav={nav}
           swings={swings}

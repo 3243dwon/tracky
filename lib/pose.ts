@@ -3,7 +3,7 @@
 import { NOSE, L_HIP, R_HIP, L_ANK, R_ANK, type Frame, type LM } from "./analysis";
 
 // Loaded dynamically so it never runs during SSR.
-type Landmarker = {
+export type Landmarker = {
   detectForVideo: (video: HTMLVideoElement, ts: number) => { landmarks: LM[][] };
   close: () => void;
 };
@@ -114,11 +114,12 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 // it throws (not hangs), so the caller shows a real error instead of an endless spinner.
 export async function createLandmarker(
   onProgress?: (pct: number) => void,
-  onStage?: (msg: string) => void
+  onStage?: (msg: string) => void,
+  light = onMobile()
 ): Promise<Landmarker> {
   const vision = await import("@mediapipe/tasks-vision");
   const fileset = await vision.FilesetResolver.forVisionTasks(WASM);
-  const url = onMobile() ? MODEL_LITE : MODEL_FULL;
+  const url = light ? MODEL_LITE : MODEL_FULL;
   const buf = await fetchModel(url, onProgress);
   const base = buf ? { modelAssetBuffer: buf } : { modelAssetPath: url };
   const make = (delegate: "GPU" | "CPU") =>
@@ -168,7 +169,7 @@ function rememberCpuDelegate(): void {
 // or compress at the top), which would splice two people's hand paths into a fake swing.
 // So lock onto the same body across frames by nearest hip-centroid to the previous pick;
 // only seed/re-acquire with the largest-vertical-extent pose (the full-body golfer).
-function pickGolfer(poses: LM[][], prev: LM[] | null): LM[] {
+export function pickGolfer(poses: LM[][], prev: LM[] | null): LM[] {
   if (poses.length <= 1) return poses[0];
   const hipMid = (p: LM[]): [number, number] => [(p[L_HIP].x + p[R_HIP].x) / 2, (p[L_HIP].y + p[R_HIP].y) / 2];
   if (prev) {

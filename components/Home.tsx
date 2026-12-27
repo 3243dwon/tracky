@@ -29,12 +29,14 @@ const SAMPLE_BODY = (() => {
 // The first screen is for the person standing at the ball. If there is a saved swing it says
 // what that one needed, so the drill comes back to mind. If not, it says how to start.
 export default function Home({
+  onCamera,
   onPick,
   onSample,
   onOpen,
   onLibrary,
   nav,
 }: {
+  onCamera: () => void;
   onPick: () => void;
   onSample: () => void;
   onOpen: (m: SavedMeta) => void;
@@ -68,8 +70,8 @@ export default function Home({
   // Until the library answers, this is the page a first visitor gets, so it is also the HTML.
   let line = t("It's over in 1.2\u00a0seconds.", "一杆只有 1.2 秒。");
   let lead = t(
-    "Too fast to feel and too fast to see. Film it on your phone, and Tracky finds the one thing to fix.",
-    "快到感觉不到，也看不清。用手机拍下来，Tracky 帮你找出最该改的一件事。"
+    "Too fast to feel and too fast to see. Swing at your camera and see it held still. Film a real one, and Tracky finds the one thing to fix.",
+    "快到感觉不到，也看不清。对着镜头挥一杆，就能看到它定格。拍一段真正的击球，Tracky 帮你找出最该改的一件事。"
   );
   let drill: string | null = null;
   if (last) {
@@ -93,20 +95,33 @@ export default function Home({
             {lead} {drill && <b>{drill}</b>}
           </p>
           <div className="row">
-            <button className="btn" onClick={onPick}>
-              {last ? t("Read a new swing", "分析新的一杆") : t("Read my swing", "分析我的挥杆")}
-            </button>
             {last ? (
-              <button className="btn quiet" onClick={() => onOpen(last.meta)}>
-                {t("Open the last one", "打开上一杆")}
-              </button>
+              <>
+                <button className="btn" onClick={onPick}>
+                  {t("Read a new swing", "分析新的一杆")}
+                </button>
+                <button className="btn quiet" onClick={() => onOpen(last.meta)}>
+                  {t("Open the last one", "打开上一杆")}
+                </button>
+                <button className="textbtn" onClick={onCamera}>
+                  {t("Swing at your camera", "对着摄像头挥杆")}
+                </button>
+              </>
             ) : (
-              <button className="btn quiet" onClick={onSample}>
-                {t("See a sample", "先看示例")}
-              </button>
+              <>
+                <button className="btn" onClick={onCamera}>
+                  {t("Swing at your camera", "对着摄像头挥杆")}
+                </button>
+                <button className="btn quiet" onClick={onPick}>
+                  {t("Read a video", "分析视频")}
+                </button>
+                <button className="textbtn" onClick={onSample}>
+                  {t("See a sample", "先看示例")}
+                </button>
+              </>
             )}
           </div>
-          {!last && <p className="note">{t("Free, in your browser. Your video is never uploaded.", "免费，在浏览器里运行。视频绝不上传。")}</p>}
+          {!last && <p className="note">{t("No club needed. It runs in your browser, and nothing you film is uploaded.", "不需要球杆。全程在浏览器里运行，拍到的画面绝不上传。")}</p>}
         </div>
         {last ? (
           <Plate key={last.meta.id} analysis={last.analysis} track={last.body} club={last.club} />

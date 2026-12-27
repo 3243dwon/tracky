@@ -132,6 +132,41 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
   .one > div { margin-top: 0; }
 }
 
+/* live: read from three metres away, so the instruction is the largest thing here */
+.live .big { font-size: clamp(56px, 13vw, 148px); max-width: 6em; }
+.live .finding { position: relative; z-index: 1; }
+.eye { position: fixed; right: 0; bottom: 0; width: 8px; height: 8px; opacity: 0.02; pointer-events: none; }
+.mirror { display: grid; place-items: center; min-height: 40svh; margin-top: 10svh; }
+.mirror svg { width: 100%; height: 40svh; overflow: visible; }
+.mirror path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+.mirror .torso, .mirror circle { fill: var(--ink); }
+.mirror .cut { stroke: var(--ground); }
+.mirror .trail, .mirror .faint { stroke-width: 0.0055; }
+.mirror .faint { stroke: #7f9788; }
+.mirror .strike { stroke: var(--mark); stroke-width: 0.016; }
+@media (min-width: 960px) {
+  .live { display: grid; grid-template-columns: 6fr 6fr; column-gap: 48px; min-height: 100svh; grid-template-rows: auto 1fr auto; }
+  .live > .finding { align-self: center; }
+  .live > nav { grid-column: 1 / -1; }
+  .live .big { font-size: clamp(80px, 9.5vw, 148px); }
+  .mirror { margin: 0; grid-area: 2 / 2 / 4 / 3; }
+  .hero:has(> .after) { grid-template-rows: auto auto 1fr; }
+  .hero:has(> .after) > .finding { align-self: end; padding-top: 32px; }
+  .hero > .after { grid-area: 3 / 1; align-self: start; }
+  .hero:has(> .after) > .plate { grid-area: 2 / 2 / 4 / 3; }
+  .mirror svg { height: 78svh; }
+}
+.after { margin-top: 24px; }
+.live .after { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; padding-bottom: 32px; }
+.shots { display: flex; flex-wrap: wrap; gap: 8px; }
+.shot { display: block; padding: 8px 10px; border-radius: var(--r); font-size: 14px; line-height: 21px; font-weight: 600; text-align: start; }
+.shot.on { background: var(--wash); }
+.shot svg { width: 72px; height: 72px; }
+.shot path { fill: none; stroke: var(--ink); stroke-width: 0.009; stroke-linecap: round; }
+.shot .faint { stroke: #7f9788; }
+.shot .strike { stroke: var(--mark); stroke-width: 0.03; }
+.inline { text-decoration: underline; text-underline-offset: 3px; color: inherit; }
+
 /* how much of the clip has been read */
 .progress { height: 4px; margin-top: 48px; background: var(--line); border-radius: 4px; }
 .progress i { display: block; height: 100%; min-width: 4px; background: var(--mark); border-radius: 4px; transition: width 0.24s var(--land); }

@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import type { Frame, LM } from "./analysis";
+import { demoAnalyses, demoBody } from "./demo";
+import { Catcher, type Caught, type Cue } from "./live";
+import { makePlate } from "./plate";
+
+const hold = (f: Frame, n: number): Frame[] => Array.from({ length: n }, () => f);
+
+/** The sample golfer in front of the camera: still, swing, still. */
+function film(i: number, fps: number, change: (f: LM[], k: number) => Frame = (f) => f) {
+  const b = demoBody(i, 60);
+  const every = 60 / fps;
+  const swing = b.frames.filter((_, k) => k % every === 0);
+  const all = [...hold(swing[0], fps), ...swing, ...hold(swing.at(-1)!, fps)];
+  const c = new Catcher(b);
+  const caught: Caught[] = [];
+  const cues: Cue[] = [];
+  all.forEach((f, k) => {
+    const r = c.push(f && change(f, k), k / fps + 100);
+    if (cues.at(-1) !== r.cue) cues.push(r.cue);
+    if (r.caught) caught.push(r.caught);
+  });
+  return { caught, cues };
+}
+
+describe("Catcher", () => {
+  it.each([0, 1, 2])("catches sample swing %i once and times it", (i) => {
+    const { caught, cues } = film(i, 30);
+    expect(caught).toHaveLength(1);
+    expect(cues.slice(0, 3)).toEqual(["still", "swing", "swinging"]);
+    const m = caught[0].analysis.metrics;
+    const truth = demoAnalyses()[i].metrics;
+    expect(Math.abs(m.tempoRatio - truth.tempoRatio)).toBeLessThan(0.25);
+    expect(Math.abs(m.downswingS - truth.downswingS)).toBeLessThan(0.05);
+  });
+
+  it("draws the swing it caught, with a pretend club that carries on from the arms", () => {
+    const { analysis, track } = film(0, 30).caught[0];
+    const p = makePlate(analysis, track, "pretend")!;
+    expect(p.of).toBe("pretend");
+    expect(p.flashes.length).toBeGreaterThan(80);
+    expect(p.strike).not.toBeNull();
+  });
+
+  it("works at a laptop, where the legs are out of the picture, and draws none", () => {
+    const { caught } = film(0, 30, (f) => f.map((p, n) => (n >= 25 ? { ...p, visibility: 0.05 } : p)));
+    expect(caught).toHaveLength(1);
+    const p = makePlate(caught[0].analysis, caught[0].track, "pretend")!;
+    expect(p.at(caught[0].analysis.times.impact)!.body.limbs).toEqual([]);
+  });
+
+  it("asks for what is missing: a person, some distance, both hands together", () => {
+    const f = demoBody(0, 60).frames[0]!;
+    const with_ = (over: Record<number, Partial<LM>>) => f.map((p, n) => ({ ...p, ...over[n] }));
+    const size = demoBody(0, 60);
+    expect(new Catcher(size).push(null, 1).cue).toBe("enter");
+    expect(new Catcher(size).push(with_({ 23: { visibility: 0.1 } }), 1).cue).toBe("back");
+    expect(new Catcher(size).push(with_({ 15: { x: 0.95 } }), 1).cue).toBe("grip");
+  });
+
+  it("does not call a raised pair of hands a swing", () => {
+    const f = demoBody(0, 60).frames[0]!;
+    const raised = f.map((p, n) => (n === 15 || n === 16 ? { ...p, y: p.y - 0.3 } : p));
+    const c = new Catcher(demoBody(0, 60));
+    const got = [...hold(f, 30), ...hold(raised, 150)].map((x, k) => c.push(x, k / 30));
+    expect(got.some((r) => r.caught)).toBe(false);
+    expect(got.at(-1)!.cue).not.toBe("swinging");
+  });
+});

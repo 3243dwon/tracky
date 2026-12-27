@@ -15,6 +15,10 @@ good at, flags only faults that cost you a strike, and says what one camera can'
 ![The opening screen: a drawn golfer at impact inside a fan of club lines, one for every 1/60 second](app/opengraph-image.png)
 
 ## Features
+- **Swing at your camera** (`#camera`): no club and no video needed. It draws you as a figure,
+  notices when you settle and swing, times it, and hands back your own multi-flash picture to
+  save or share. Camera frames are read and dropped; only the figure is kept, and only until
+  you leave. On a slow camera it says "About", because fewer frames make a rougher tempo
 - **Slow-mo player** — skeleton + hand-path tracer drawn live over your video;
   0.25×/0.5×/1×, frame stepping, jump to address/top/impact/finish
 - **Hand speed** — speed curve with peak & impact markers, scaled to mph from
@@ -63,6 +67,8 @@ large line, open sections on one left edge, no card boxes. Rules to keep:
 - **The picture is the swing, as one multi-flash photograph** (`lib/plate.ts`): one line for
   every tracked moment, evenly spaced in time, so wide gaps are speed. It is only ever drawn
   from tracked positions. When the club can't be traced the lines are the arms, and it says so.
+- **The camera's club is pretend, and says so.** Nobody is holding one, so it carries straight on
+  from the forearms, steadied between camera frames. It never feeds a finding.
 - **Say the finding first.** "You slide off the ball.", then the drill, then the evidence.
   With no fault the tempo is the headline; on a rough track it is "Too rough to call."
 - **Orange means the strike or the live point.** It is a line or a fill, never text.

@@ -520,10 +520,10 @@ export function squared(frames: Frame[], aspect: number): Frame[] {
   return frames.map((f) => f && f.map((p) => ({ ...p, x: p.x * aspect, ...(p.z === undefined ? null : { z: p.z * aspect }) })));
 }
 
-export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect = 1): Analysis {
+export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect = 1, found?: Phases): Analysis {
   const frames = squared(raw, aspect);
   const det = frames.filter(Boolean).length;
-  const phases = detectPhases(frames);
+  const phases = found ?? detectPhases(frames);
   const ts = times && times.length === frames.length ? times : frames.map((_, i) => i / fps);
   const metrics = computeMetrics(frames, phases, fps);
   const speed = computeSpeed(frames, ts, phases);
