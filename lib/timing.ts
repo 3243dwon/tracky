@@ -67,6 +67,34 @@ function takeaway(hands: Hand[], home: { x: number; y: number }, top: number, do
   return Math.max(seen[0].t, near - Math.min(0.9 * down, Math.max(0, pass(0.12) - near)));
 }
 
+/**
+ * Some swings wait at the top. The wait belongs to the backswing, so the downswing is timed from
+ * when the hands leave, and not from whichever frame of the wait happened to be highest. Null
+ * when there was no wait, and the turn is a point.
+ */
+function leavesTop(hands: Hand[], rough: { address: number; top: number; impact: number }, tall: number): number | null {
+  const peak = hands[rough.top];
+  const near = (h: Hand) => !known(h) || Math.hypot(h.x - peak.x, h.y - peak.y) < 0.03 * tall;
+  let a = rough.top;
+  let b = rough.top;
+  while (a > 0 && near(hands[a - 1])) a--;
+  while (b < rough.impact && near(hands[b + 1])) b++;
+  // Slowing into the top and out of it takes up to half a downswing on its own.
+  if (hands[b].t - hands[a].t < 0.55 * (hands[rough.impact].t - hands[b].t)) return null;
+  const wait = hands.slice(a, b + 1).filter(known);
+  const x = wait.reduce((m, h) => m + h.x, 0) / wait.length;
+  const y = wait.reduce((m, h) => m + h.y, 0) / wait.length;
+  const after = hands.slice(rough.top, rough.impact + 1).filter(known);
+  const far = after.map((h) => Math.hypot(h.x - x, h.y - y) / tall);
+  const pass = (mark: number) => {
+    let i = far.length - 1;
+    while (i > 0 && far[i - 1] > mark) i--;
+    return i === 0 ? after[0].t : after[i - 1].t + ((mark - far[i - 1]) / (far[i] - far[i - 1])) * (after[i].t - after[i - 1].t);
+  };
+  // The same reasoning as for the takeaway: twice as long covers four times as far.
+  return pass(0.04) - Math.max(0, pass(0.16) - pass(0.04));
+}
+
 /** Places the three moments, given roughly which samples they fall on. */
 export function placeTurns(
   hands: Hand[],
@@ -75,7 +103,7 @@ export function placeTurns(
   home: { x: number; y: number } | null = null
 ): Turns {
   const down = hands[rough.impact].t - hands[rough.top].t;
-  const top = turnTime(hands, rough.top, 0.2 * down);
+  const top = leavesTop(hands, rough, tall) ?? turnTime(hands, rough.top, 0.2 * down);
   const impact = turnTime(hands, rough.impact, 0.2 * down);
   const from = home ?? restingPlace(hands, rough.top, down, tall);
   // Already moving when the film starts: then the lowest the hands were is the best there is.

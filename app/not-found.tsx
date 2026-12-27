@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { T } from "@/components/Lang";
+import Waiting from "@/components/Waiting";
 
 export default function NotFound() {
   return (
@@ -16,6 +17,11 @@ export default function NotFound() {
             <T en="Back to Track·Y" zh="回到 Track·Y" />
           </Link>
         </div>
+      </div>
+      <div className="mirror lost" aria-hidden="true">
+        <svg viewBox="-0.5 -1.1 1 1.16">
+          <Waiting />
+        </svg>
       </div>
     </div>
   );

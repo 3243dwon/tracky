@@ -18,7 +18,7 @@ good at, flags only faults that cost you a strike, and says what one camera can'
 - **Swing at your camera** (`#camera`): no club and no video needed. It draws you as a figure,
   notices when you settle and swing, times it, and hands back your own multi-flash picture to
   save or share. Camera frames are read and dropped; only the figure is kept, and only until
-  you leave. On a slow camera it says "About", because fewer frames make a rougher tempo
+  the page closes. On a slow camera it says "About", because fewer frames make a rougher tempo
 - **Slow-mo player** — skeleton + hand-path tracer drawn live over your video;
   0.25×/0.5×/1×, frame stepping, jump to address/top/impact/finish
 - **Hand speed** — speed curve with peak & impact markers, scaled to mph from
@@ -53,17 +53,20 @@ good at, flags only faults that cost you a strike, and says what one camera can'
   into one coaching read written by Claude. See Privacy below
 
 ## How close the tempo is
-`lib/timing.test.ts` films three drawn swings of known timing (2.4, 2.5 and 3.1 to 1) forty-eight
-ways: standing still for half a second or two seconds first, with a steady tracker and a shaking
-one, and with the shutter starting at different moments. Distance from the true ratio:
+`lib/timing.test.ts` films a drawn swing of known timing: standing still for one or two seconds
+first, with a steady tracker and a shaking one, and with the shutter starting at different moments.
+Each cell is the average and the worst distance from the true ratio:
 
-| | Average | Worst |
-|---|---|---|
-| Video, 24 frames a second | 0.06 | 0.12 |
-| Video, 30 frames a second | 0.03 | 0.13 |
-| Video, 60 frames a second | 0.05 | 0.16 |
-| Live camera, 15 frames a second | 0.09 | 0.17 |
-| Live camera, 30 frames a second | 0.02 | 0.15 |
+| Swing | Video, 30 a second | Video, 60 | Live camera, 15 | Live camera, 30 |
+|---|---|---|---|---|
+| Usual, 2.4 to 3.1 | 0.04, 0.16 | 0.04, 0.12 | 0.08, 0.16 | 0.05, 0.19 |
+| Quick, 1.5 | 0.12, 0.15 | 0.09, 0.11 | 0.22, 0.26 | 0.12, 0.16 |
+| Slow, 3.7 | 0.20, 0.29 | 0.13, 0.21 | 0.17, 0.24 | 0.17, 0.26 |
+| Pause at the top | 0.02, 0.07 | 0.03, 0.08 | 0.09, 0.18 | 0.02, 0.08 |
+
+Quick swings read a little slow, most of all on a slow camera. A wait at the top counts as
+backswing. Because a reading can be a few tenths out, a tempo just outside the smooth range is
+called close to smooth and gets no correction.
 
 This tests the timing, not the pose engine, and the swings are drawings. How far a real person on
 a real phone lands from the truth has not been measured.

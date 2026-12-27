@@ -15,8 +15,10 @@ export function gradeTempo(raw: number): Grade | null {
   if (!Number.isFinite(raw)) return null;
   const t = Math.round(raw * 10) / 10; // graded as it is shown, so 2.5 never reads two ways
   if (t >= 2.5 && t <= 3.6) return { level: "good", en: "smooth", zh: "流畅" };
-  if (t >= 1.8 && t < 2.5) return { level: "ok", en: "a touch quick", zh: "略快" };
-  if (t > 3.6 && t <= 4.5) return { level: "ok", en: "a touch slow", zh: "略慢" };
+  // A reading can be a few tenths out, so just past the line is not worth a correction.
+  if (t >= 2.2 && t <= 3.9) return { level: "good", en: "close to smooth", zh: "接近流畅" };
+  if (t >= 1.8 && t < 2.2) return { level: "ok", en: "a touch quick", zh: "略快" };
+  if (t > 3.9 && t <= 4.5) return { level: "ok", en: "a touch slow", zh: "略慢" };
   if (t < 1.8) return { level: "work", en: "rushed", zh: "偏急" };
   return { level: "work", en: "very slow", zh: "偏慢" };
 }

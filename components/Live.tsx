@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LM } from "@/lib/analysis";
-import { demoBody } from "@/lib/demo";
 import { gradeTempo } from "@/lib/grade";
 import { BiError, toBi, type Bi } from "@/lib/lang";
 import { Catcher, ROUGH_FPS, type Caught, type Cue } from "@/lib/live";
@@ -11,15 +10,18 @@ import { createLandmarker, pickGolfer, type Landmarker } from "@/lib/pose";
 import { drawPoster, givePoster } from "@/lib/poster";
 import { BigLine } from "./BigLine";
 import { useLang } from "./Lang";
+import Waiting from "./Waiting";
 import Plate, { Figure, Hang, Mini } from "./Plate";
 
-type Shot = Caught & { id: number };
-type Scene = { body: Body; at: Stance; w: number; h: number; trail: string };
+export type Shot = Caught & { id: number };
+/** Everything is drawn at one size, a body one unit tall, so far away and close up look alike. */
+type Scene = { body: Body; x: number; trail: string };
 /** The finished lines of the last swing, left hanging where it was made. */
-type Hung = { plate: PlateData; at: Stance };
+type Hung = { plate: PlateData; body: Body | null; x: number };
 
 const d = (l: P[]) => `M${l.map((p) => p.map((v) => v.toFixed(3)).join(" ")).join("L")}`;
-const put = (s: Stance) => `translate(${s.midX} ${s.footY}) scale(${s.tall})`;
+/** How far off the middle of the picture someone stands, held close enough that a swing still fits. */
+const aside = (s: Stance, width: number) => Math.max(-0.2, Math.min(0.2, ((s.midX - width / 2) / s.tall) * 0.4));
 
 const CUE: Record<Cue, { big: Bi; small: Bi }> = {
   enter: {
@@ -38,24 +40,23 @@ const CUE: Record<Cue, { big: Bi; small: Bi }> = {
   swing: { big: { en: "Swing.", zh: "挥。" }, small: { en: "All the way back, all the way through.", zh: "上杆做满，一直收到底。" } },
   swinging: { big: { en: "Swing.", zh: "挥。" }, small: { en: "All the way back, all the way through.", zh: "上杆做满，一直收到底。" } },
 };
-/** Someone standing over the ball, for before there is anyone to draw. */
-const WAITING = (() => {
-  const b = demoBody(0);
-  const f = b.frames[0]!;
-  return bodyAt(f, b.width, b.height, stance(f, b.width, b.height));
-})();
+
+const VIEW = { x: -0.62, y: -1.34, w: 1.24, h: 1.39 };
 
 /** The finished fan is wider than the person was, so the picture steps back until it all fits. */
-function room(hung: Hung | null, s: Scene): string {
+function room(hung: Hung | null): string {
   if (!hung) return "none";
   const { box } = hung.plate;
-  const { midX, footY, tall } = hung.at;
-  const x0 = Math.min(0, midX + box.x * tall);
-  const y0 = Math.min(0, footY + box.y * tall);
-  const x1 = Math.max(s.w, midX + (box.x + box.w) * tall);
-  const y1 = Math.max(s.h, footY + (box.y + (hung.at.legs ? box.h : 0)) * tall);
-  const k = Math.min(s.w / (x1 - x0), s.h / (y1 - y0));
-  return `translate(${(s.w - (x0 + x1) * k) / 2}px, ${(s.h - (y0 + y1) * k) / 2}px) scale(${k})`;
+  const k = Math.min(1, VIEW.w / box.w, VIEW.h / box.h);
+  return `translate(${-(hung.x + box.x + box.w / 2) * k}px, ${VIEW.y + VIEW.h - (box.y + box.h) * k}px) scale(${k})`;
+}
+
+/** What the tempo means, in words anyone knows. The ratio itself comes after. */
+function verdict(r: number): Bi {
+  const g = gradeTempo(r);
+  if (!g) return { en: "Swing caught.", zh: "接住了。" };
+  if (g.level === "good") return { en: "Good tempo.", zh: "节奏很好。" };
+  return { en: `${g.en.charAt(0).toUpperCase()}${g.en.slice(1)}.`, zh: `节奏${g.zh}。` };
 }
 
 /** How long a result stays up before the next instruction may replace it. */
@@ -85,7 +86,7 @@ async function openCamera(): Promise<MediaStream> {
 }
 
 /** Stand in front of the camera and swing. Only the drawn figure is shown; no picture is kept. */
-export default function Live({ nav, onPick, onSample, onClose }: { nav: React.ReactNode; onPick: () => void; onSample: () => void; onClose: () => void }) {
+export default function Live({ nav, shots, setShots, onPick, onSample, onClose }: { nav: React.ReactNode; shots: Shot[]; setShots: React.Dispatch<React.SetStateAction<Shot[]>>; onPick: () => void; onSample: () => void; onClose: () => void }) {
   const { t, bi } = useLang();
   const video = useRef<HTMLVideoElement>(null);
   const [run, setRun] = useState(1); // counts camera sessions; 0 is off
@@ -94,7 +95,6 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
   const [cue, setCue] = useState<Cue>("enter");
   const [scene, setScene] = useState<Scene | null>(null);
   const [hung, setHung] = useState<Hung | null>(null);
-  const [shots, setShots] = useState<Shot[]>([]);
   const [fresh, setFresh] = useState(false); // the last result is still being shown
   const [open, setOpen] = useState<number | null>(null);
 
@@ -112,12 +112,23 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
     const start = async () => {
       const el = video.current!;
       // Ask first: the answer comes while the engine is still loading.
-      const [cam, lm] = await Promise.allSettled([openCamera(), createLandmarker((p) => !off && setLoad(p), undefined, true)]);
-      if (cam.status === "fulfilled") stream = cam.value;
-      if (lm.status === "fulfilled") engine = lm.value;
-      if (off) return end();
-      if (cam.status === "rejected") throw cam.reason;
-      if (lm.status === "rejected") throw lm.reason;
+      let over = false; // a no to the camera is told at once, and the engine is dropped when it comes
+      const lm = createLandmarker((p) => !off && setLoad(p), undefined, true).then((e) => {
+        if (over) e.close();
+        else engine = e;
+      });
+      lm.catch(() => {});
+      try {
+        stream = await openCamera();
+        if (!off) await lm;
+      } catch (e) {
+        over = true;
+        throw e;
+      }
+      if (off) {
+        over = true;
+        return end();
+      }
       stream!.getVideoTracks()[0].onended = () => {
         if (off) return;
         setError({ en: "The camera stopped. Something else may have taken it.", zh: "摄像头停了，可能被别的应用占用了。" });
@@ -177,8 +188,7 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
           setFresh(true);
           const { track, analysis } = got.caught;
           const plate = makePlate(analysis, track, "pretend");
-          const first = track.frames.find((x, i) => x && track.times[i] >= analysis.times.address - 0.15);
-          if (plate && first) setHung({ plate, at: stance(first, shape.width, shape.height, plate.at(analysis.times.impact)?.body.limbs.length !== 0) });
+          if (plate) setHung({ plate, body: plate.at(analysis.times.impact)?.body ?? null, x: where ? aside(where, shape.width) : 0 });
           trail = [];
           shown = now;
         } else if (shown && now - shown > SHOW_MS && (got.cue === "swing" || now - shown > 2 * SHOW_MS)) {
@@ -196,10 +206,14 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
         where = where && k < 1 ? { ...s, tall: where.tall + (s.tall - where.tall) * k } : s;
         const body = bodyAt(f, shape.width, shape.height, where);
         if (catcher.since) {
-          if (!trail.length) setHung(null);
+          if (!trail.length) {
+            setHung(null);
+            setFresh(false); // already on the next one
+            shown = 0;
+          }
           trail.push(d(pretendClub(body)));
         } else trail = [];
-        setScene({ body, at: where, w: shape.width, h: shape.height, trail: trail.join("") });
+        setScene({ body, x: aside(where, shape.width), trail: trail.join("") });
       };
       next();
     };
@@ -219,7 +233,7 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
       off = true;
       end();
     };
-  }, [run]);
+  }, [run, setShots]);
 
   // Nobody is watching a hidden tab, so the camera goes off, and comes back with the person.
   const running = run > 0;
@@ -255,13 +269,18 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
       const r = ratio(s);
       const g = gradeTempo(r);
       const about = s.fps < ROUGH_FPS;
-      const big = { en: `${about ? "About " : ""}${r.toFixed(1)}\u00a0to\u00a01.`, zh: `${about ? "约 " : ""}${r.toFixed(1)}\u00a0比\u00a01。` };
-      const small =
+      const n = {
+        en: `${about ? "About " : ""}${r.toFixed(1)}\u00a0to\u00a01, backswing time against downswing time.`,
+        zh: `上杆时间比下杆时间，${about ? "约 " : ""}${r.toFixed(1)}\u00a0比\u00a01。`,
+      };
+      const next =
         g?.level === "good"
-          ? { en: "Backswing time against downswing time. Good players live in this range. Now do it twice.", zh: "上杆时间比下杆时间。好球员就在这个区间。再来一次一样的。" }
+          ? { en: "Good players sit near 3. Now do it twice.", zh: "好球员接近 3。再来一次一样的。" }
           : r < 3
-            ? { en: "Backswing time against downswing time. Good players sit near 3, so take longer going back.", zh: "上杆时间比下杆时间。好球员接近 3，上杆再慢一点。" }
-            : { en: "Backswing time against downswing time. Good players sit near 3, so don't wait at the top.", zh: "上杆时间比下杆时间。好球员接近 3，别在顶点停太久。" };
+            ? { en: "Good players sit near 3, so take longer going back.", zh: "好球员接近 3，上杆再慢一点。" }
+            : { en: "Good players sit near 3, so don't wait at the top.", zh: "好球员接近 3，别在顶点停太久。" };
+      const big = verdict(r);
+      const small = { en: `${n.en} ${next.en}`, zh: n.zh + next.zh };
       return { big, small };
     },
     []
@@ -272,7 +291,7 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
   const result = useRef<HTMLDivElement>(null);
   const showing = !!viewing;
   useEffect(() => {
-    if (showing) result.current?.focus({ preventScroll: true });
+    result.current?.focus({ preventScroll: true });
   }, [showing]);
   const strip = shots.length > 0 && (
     <ol className="shots">
@@ -331,11 +350,11 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
     <div className="head live">
       {nav}
       <video ref={video} playsInline muted aria-hidden="true" className="eye" />
-      <div className="finding" aria-live="polite">
+      <div className="finding" ref={result} tabIndex={-1} aria-live="polite">
         {error ? (
           <>
             <BigLine text={t("No camera.", "没有画面。")} />
-            <p className="lead" role="alert">
+            <p className="lead">
               {bi(error)}
             </p>
           </>
@@ -371,27 +390,30 @@ export default function Live({ nav, onPick, onSample, onClose }: { nav: React.Re
         )}
       </div>
       <div className="mirror">
-        {scene ? (
-          <svg viewBox={`0 0 ${scene.w} ${scene.h}`} role="img" aria-label={t("You, as the camera sees you", "镜头里的你")}>
-            <g className="room" style={{ transform: room(hung, scene) }}>
+        <svg
+          viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`}
+          role="img"
+          aria-label={hung && fresh ? t("Your swing, held at the strike", "你的挥杆，定格在触球一刻") : scene ? t("You, as the camera sees you", "镜头里的你") : t("Where you will stand", "你要站的位置")}
+        >
+          <g className="room" style={{ transform: room(hung) }}>
             {hung && (
-              <g transform={put(hung.at)}>
+              <g transform={`translate(${hung.x} 0)`}>
                 <Hang plate={hung.plate} />
+                {fresh && hung.body && <Figure body={hung.body} />}
+                {fresh && hung.plate.strike && <path className="strike" d={d(hung.plate.strike.line)} />}
               </g>
             )}
-            <g transform={put(scene.at)}>
-              <path className="trail" d={scene.trail} />
-              <Figure body={scene.body} whole={false} />
-            </g>
-            </g>
-          </svg>
-        ) : (
-          !error && (
-            <svg viewBox="-0.6 -1.1 1.2 1.16" role="img" aria-label={t("Where you will stand", "你要站的位置")}>
-              <Figure body={WAITING} className="ghost" />
-            </svg>
-          )
-        )}
+            {!(hung && fresh) &&
+              (scene ? (
+                <g transform={`translate(${scene.x} 0)`}>
+                  <path className="trail" d={scene.trail} />
+                  <Figure body={scene.body} />
+                </g>
+              ) : (
+                <Waiting />
+              ))}
+          </g>
+        </svg>
       </div>
       {(!error || shots.length > 0) && (
         <div className="after">
@@ -424,8 +446,11 @@ function SavePoster({ shot }: { shot: Shot }) {
       const rough = shot.fps < ROUGH_FPS;
       const r = ratio(shot).toFixed(1);
       const blob = await drawPoster(plate, shot.analysis.times.impact, {
-        big: t(`${rough ? "About " : ""}${r}\u00a0to\u00a01.`, `${rough ? "约 " : ""}${r}\u00a0比\u00a01。`),
-        small: t("My swing, backswing time against downswing time.", "我的挥杆，上杆时间比下杆时间。"),
+        big: t(verdict(ratio(shot)).en, verdict(ratio(shot)).zh),
+        small: t(
+          `${rough ? "About " : ""}${r}\u00a0to\u00a01, backswing time against downswing time.`,
+          `上杆时间比下杆时间，${rough ? "约 " : ""}${r}\u00a0比\u00a01。`
+        ),
         foot: `Track·Y  ${window.location.host}`,
       });
       await givePoster(blob, `swing-${r}-to-1.png`);

@@ -109,6 +109,17 @@ export class Catcher {
         this.lowT = t;
       }
     }
+    // A waggle goes out and comes home. Settled again, the wait for the real one starts over.
+    if (!this.down && went > STILL_FOR && up(this.topY) < UP) {
+      const rest = this.past.filter((s) => s.t >= t - STILL_FOR && s.f);
+      const { x: x0 } = this.set!;
+      if (rest.length > 3 && rest.every((s) => Math.hypot(s.x - x0, s.y - y0) / tall < STILL)) {
+        const home = this.set;
+        this.rest();
+        this.set = home;
+        return { cue: "swing" };
+      }
+    }
     const gaveUp = !this.down && went > 3.5;
     const lost = this.past.filter((s) => s.t > t - 0.6).every((s) => !s.f);
     if (gaveUp || lost) {

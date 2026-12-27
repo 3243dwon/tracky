@@ -95,6 +95,18 @@ export function pretendClub(b: Body): [P, P] {
   return [b.hands, [b.hands[0] + dx * k, b.hands[1] + dy * k]];
 }
 
+/** One frame where the tracker lost the hands puts them somewhere they can't have been. Skip over it. */
+function calmHands(lines: [P, P][]): [P, P][] {
+  return lines.map((l, i) => {
+    const [a, b] = [lines[i - 1], lines[i + 1]];
+    if (!a || !b) return l;
+    const between: [P, P] = [mid(a[0], b[0]), mid(a[1], b[1])];
+    const gone = Math.hypot(l[0][0] - between[0][0], l[0][1] - between[0][1]);
+    const span = Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]);
+    return gone > 0.1 + 0.6 * span ? between : l;
+  });
+}
+
 /** The nearest run of values to `v` that goes the way of `sign`, turns round at `at`, and comes back. */
 export function oneTurn(v: number[], w: number[], sign: number, at: number): number[] {
   // Pool neighbours that go the wrong way until none do.
@@ -125,6 +137,7 @@ export function oneTurn(v: number[], w: number[], sign: number, at: number): num
  * mostly noise, so they count for less. And a club turns once: back until the top, then through.
  */
 export function pretendPath(ts: number[], lines: [P, P][], reach: number[], top: number): (t: number) => [P, P] {
+  lines = calmHands(lines);
   // The hands go back to one side and the club goes up on that side. Knowing which way it turns
   // settles what a slow camera leaves open: a quarter turn one way, or three quarters the other.
   const back = lines.filter((_, i) => ts[i] <= top).map(([h]) => h[0] - lines[0][0][0]);
@@ -229,6 +242,8 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
     const hands = mid(p[L_WRIST], p[R_WRIST]);
     const c0 = path?.[i];
     const c1 = path?.[j];
+    // Both hands belong on the pretend club, whichever of them the camera lost for a moment.
+    if (swung) p[L_WRIST] = p[R_WRIST] = swung(t)[0];
     const body = toBody(p, legs);
     let line: [P, P] | null = null;
     if (swung) line = swung(t);

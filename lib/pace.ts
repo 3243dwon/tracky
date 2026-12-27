@@ -14,6 +14,7 @@ import { bhToMph } from "./units";
 
 export const PACE_TEMPO_LO = 2.5;
 export const PACE_TEMPO_HI = 3.6;
+const PACE_GIVE = 0.3001; // how far out a reading can be, as in gradeTempo
 export const HS_BAND_LO_BH = 1.9; // body-heights/sec — "typical" lower edge (club-neutral / unset)
 export const HS_BAND_HI_BH = 2.6; // — upper edge (matches gradeHandSpeed)
 
@@ -52,8 +53,8 @@ export type PaceRead = {
 export function classifyPace(raw: number): PaceVerdict {
   if (!Number.isFinite(raw)) return "na";
   const tempo = Math.round(raw * 10) / 10; // as shown, like gradeTempo
-  if (tempo < PACE_TEMPO_LO) return "quick";
-  if (tempo > PACE_TEMPO_HI) return "slow";
+  if (tempo < PACE_TEMPO_LO - PACE_GIVE) return "quick";
+  if (tempo > PACE_TEMPO_HI + PACE_GIVE) return "slow";
   return "onpace";
 }
 

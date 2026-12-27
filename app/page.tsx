@@ -38,7 +38,7 @@ import ComparePanel from "@/components/ComparePanel";
 import Home from "@/components/Home";
 import { useLang } from "@/components/Lang";
 import Library from "@/components/Library";
-import Live from "@/components/Live";
+import Live, { type Shot } from "@/components/Live";
 import Results from "@/components/Results";
 import { BigLine } from "@/components/BigLine";
 
@@ -82,6 +82,7 @@ export default function Page() {
   const [saving, setSaving] = useState(false);
   const persistAsked = useRef(false);
   const ownRef = useRef<SwingResult[]>([]); // the last real reading, so Back from the sample finds it
+  const [shots, setShots] = useState<Shot[]>([]); // camera swings, kept until the page closes
   const readRef = useRef<{ stop: AbortController; done: Promise<void> } | null>(null);
   const synced = useRef(false);
 
@@ -234,6 +235,7 @@ export default function Page() {
       const video = procRef.current!;
       const results: SwingResult[] = [];
       const skips: Bi[] = [];
+      let unopened: BiError | null = null;
       const decodeFailedFiles: string[] = []; // files whose frames never decoded (likely HEVC)
 
       for (const [nthFile, file] of files.entries()) {
@@ -251,20 +253,30 @@ export default function Page() {
         let fileHadMotion = false;
         let fileProduced = false;
         const acceptedImpacts: number[] = []; // absolute impact times kept (fallback de-dupe)
+        if (!isVideo(file)) {
+          skips.push({ en: `${file.name}: not a video`, zh: `${file.name}：不是视频` });
+          continue;
+        }
         const url = URL.createObjectURL(file);
         urlsRef.current.push(url);
         video.src = url;
         video.muted = true;
-        await new Promise<void>((res, rej) => {
-          video.onloadedmetadata = () => res();
+        const opened = await new Promise<true | BiError>((res) => {
+          video.onloadedmetadata = () => res(true);
           video.onerror = () =>
-            rej(
+            res(
               new BiError(
                 "Couldn't open this video. On iPhone, go to Settings, Camera, Formats, choose Most Compatible, and film again.",
                 "无法打开这段视频。iPhone 请到「设置」「相机」「格式」选择「兼容性最佳」，再重拍。"
               )
             );
         });
+        // One bad file doesn't cost the swings already read from the others.
+        if (opened !== true) {
+          unopened = opened;
+          skips.push({ en: `${file.name}: couldn't be opened`, zh: `${file.name}：无法打开` });
+          continue;
+        }
 
         let windows: SwingWindow[];
         // Short clips skip the cheap scanner entirely and go straight to the reliable
@@ -363,6 +375,7 @@ export default function Page() {
       }
 
       if (!results.length) {
+        if (unopened && files.length === 1) throw unopened;
         if (decodeFailedFiles.length) {
           const which = decodeFailedFiles.length === 1 ? decodeFailedFiles[0] : `${decodeFailedFiles.length} clips`;
           throw new BiError(
@@ -606,6 +619,8 @@ export default function Page() {
       {overlay === "camera" && (
         <Live
           nav={nav}
+          shots={shots}
+          setShots={setShots}
           onPick={pick}
           onClose={() => setOverlay("none")}
           onSample={() => {

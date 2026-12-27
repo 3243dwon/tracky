@@ -18,9 +18,9 @@ export function demoAnalyses(): Analysis[] {
   const fps = 30;
   const t = Array.from({ length: n }, (_, i) => i / fps);
   const variants = [
-    { back: BACK[0], down: DOWN[0], sway: SWAY[0], vert: 4, peak: 2.6 },
-    { back: BACK[1], down: DOWN[1], sway: SWAY[1], vert: 5, peak: 2.45 },
-    { back: BACK[2], down: DOWN[2], sway: SWAY[2], vert: 4, peak: 2.75 },
+    { back: BACK[0], down: DOWN[0], sway: SWAY[0], vert: 4, peak: 3.07 },
+    { back: BACK[1], down: DOWN[1], sway: SWAY[1], vert: 5, peak: 3.25 },
+    { back: BACK[2], down: DOWN[2], sway: SWAY[2], vert: 4, peak: 2.87 },
   ];
   return variants.map((d) => {
     const top = START + d.back;

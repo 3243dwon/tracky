@@ -36,8 +36,9 @@ describe("gradeTempo", () => {
 
   it("grades a touch quick / slow as ok", () => {
     expect(gradeTempo(1.8)).toMatchObject({ level: "ok", en: "a touch quick" });
-    expect(gradeTempo(2.44)?.level).toBe("ok");
-    expect(gradeTempo(3.7)).toMatchObject({ level: "ok", en: "a touch slow" });
+    expect(gradeTempo(2.1)?.level).toBe("ok");
+    expect(gradeTempo(2.4)).toMatchObject({ level: "good", en: "close to smooth" });
+    expect(gradeTempo(4.0)).toMatchObject({ level: "ok", en: "a touch slow" });
     expect(gradeTempo(4.5)?.level).toBe("ok");
   });
 
