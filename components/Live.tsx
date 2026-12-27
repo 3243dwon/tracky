@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LM } from "@/lib/analysis";
 import { gradeTempo } from "@/lib/grade";
 import { BiError, toBi, type Bi } from "@/lib/lang";
 import { Catcher, ROUGH_FPS, type Caught, type Cue } from "@/lib/live";
-import { bodyAt, legsSeen, makePlate, pretendClub, stance, type Body, type P, type Plate as PlateData, type Stance } from "@/lib/plate";
+import { against, flip, pack, sideOf, type Drawn } from "@/lib/link";
+import { around, bodyAt, legsSeen, makePlate, pretendClub, stance, type Body, type P, type Plate as PlateData, type Stance } from "@/lib/plate";
 import { createLandmarker, pickGolfer, type Landmarker } from "@/lib/pose";
 import { drawPoster, givePoster } from "@/lib/poster";
 import { BigLine } from "./BigLine";
@@ -17,7 +18,7 @@ export type Shot = Caught & { id: number };
 /** Everything is drawn at one size, a body one unit tall, so far away and close up look alike. */
 type Scene = { body: Body; x: number; trail: string };
 /** The finished lines of the last swing, left hanging where it was made. */
-type Hung = { plate: PlateData; body: Body | null; x: number };
+type Hung = { plate: PlateData; body: Body | null; x: number; top: number };
 
 const d = (l: P[]) => `M${l.map((p) => p.map((v) => v.toFixed(3)).join(" ")).join("L")}`;
 /** How far off the middle of the picture someone stands, held close enough that a swing still fits. */
@@ -43,12 +44,17 @@ const CUE: Record<Cue, { big: Bi; small: Bi }> = {
 
 const VIEW = { x: -0.62, y: -1.34, w: 1.24, h: 1.39 };
 
+/** What a caught swing is laid over: the rival's, turned round if they swing from the other side. */
+function facing(rival: Drawn | null, plate: PlateData, top: number): Drawn | null {
+  return rival && sideOf(rival.plate, rival.times.top) !== sideOf(plate, top) ? flip(rival) : rival;
+}
+
 /** The finished fan is wider than the person was, so the picture steps back until it all fits. */
-function room(hung: Hung | null): string {
-  if (!hung) return "none";
-  const { box } = hung.plate;
+function room(hung: Hung | null, rival: Drawn | null): string {
+  const box = hung ? around(hung.plate.box, rival?.plate.box) : rival?.plate.box;
+  if (!box) return "none";
   const k = Math.min(1, VIEW.w / box.w, VIEW.h / box.h);
-  return `translate(${-(hung.x + box.x + box.w / 2) * k}px, ${VIEW.y + VIEW.h - (box.y + box.h) * k}px) scale(${k})`;
+  return `translate(${-((hung?.x ?? 0) + box.x + box.w / 2) * k}px, ${VIEW.y + VIEW.h - (box.y + box.h) * k}px) scale(${k})`;
 }
 
 /** What the tempo means, in words anyone knows. The ratio itself comes after. */
@@ -62,6 +68,8 @@ function verdict(r: number): Bi {
 /** How long a result stays up before the next instruction may replace it. */
 const SHOW_MS = 4000;
 
+const toBall = (s: Caught) => s.analysis.times.impact - s.analysis.times.address;
+const beside = (s: Caught, rival: Drawn) => against({ ratio: ratio(s), toBall: toBall(s) }, { ratio: rival.ratio, toBall: rival.times.impact });
 const ratio = (s: Caught) => s.analysis.metrics.tempoRatio;
 
 async function openCamera(): Promise<MediaStream> {
@@ -86,7 +94,7 @@ async function openCamera(): Promise<MediaStream> {
 }
 
 /** Stand in front of the camera and swing. Only the drawn figure is shown; no picture is kept. */
-export default function Live({ nav, shots, setShots, onPick, onSample, onClose }: { nav: React.ReactNode; shots: Shot[]; setShots: React.Dispatch<React.SetStateAction<Shot[]>>; onPick: () => void; onSample: () => void; onClose: () => void }) {
+export default function Live({ nav, rival, shots, setShots, onPick, onSample, onClose }: { nav: React.ReactNode; rival: Drawn | null; shots: Shot[]; setShots: React.Dispatch<React.SetStateAction<Shot[]>>; onPick: () => void; onSample: () => void; onClose: () => void }) {
   const { t, bi } = useLang();
   const video = useRef<HTMLVideoElement>(null);
   const [run, setRun] = useState(1); // counts camera sessions; 0 is off
@@ -188,7 +196,7 @@ export default function Live({ nav, shots, setShots, onPick, onSample, onClose }
           setFresh(true);
           const { track, analysis } = got.caught;
           const plate = makePlate(analysis, track, "pretend");
-          if (plate) setHung({ plate, body: plate.at(analysis.times.impact)?.body ?? null, x: where ? aside(where, shape.width) : 0 });
+          if (plate) setHung({ plate, body: plate.at(analysis.times.impact)?.body ?? null, x: where ? aside(where, shape.width) : 0, top: analysis.times.top });
           trail = [];
           shown = now;
         } else if (shown && now - shown > SHOW_MS && (got.cue === "swing" || now - shown > 2 * SHOW_MS)) {
@@ -279,14 +287,28 @@ export default function Live({ nav, shots, setShots, onPick, onSample, onClose }
           : r < 3
             ? { en: "Good players sit near 3, so take longer going back.", zh: "好球员接近 3，上杆再慢一点。" }
             : { en: "Good players sit near 3, so don't wait at the top.", zh: "好球员接近 3，别在顶点停太久。" };
+      if (rival) {
+        const theirs = `${rival.rough ? "about " : ""}${rival.ratio.toFixed(1)}`;
+        return {
+          big: beside(s, rival),
+          small: {
+            en: `You: ${about ? "about " : ""}${r.toFixed(1)}\u00a0to\u00a01, ${toBall(s).toFixed(1)}s to reach the ball. Them: ${theirs}\u00a0to\u00a01, ${rival.times.impact.toFixed(1)}s.`,
+            zh: `你：${about ? "约 " : ""}${r.toFixed(1)}\u00a0比\u00a01，${toBall(s).toFixed(1)} 秒到球。对方：${rival.rough ? "约 " : ""}${rival.ratio.toFixed(1)}\u00a0比\u00a01，${rival.times.impact.toFixed(1)} 秒。`,
+          },
+        };
+      }
       const big = verdict(r);
       const small = { en: `${n.en} ${next.en}`, zh: n.zh + next.zh };
       return { big, small };
     },
-    []
+    [rival]
   );
 
-  const viewing = !run && !error ? (shots.find((s) => s.id === open) ?? last) : null;
+  const viewing: Shot | null = !run && !error ? (shots.find((s) => s.id === open) ?? last ?? null) : null;
+  const behind = useMemo(() => {
+    const plate = rival && viewing && makePlate(viewing.analysis, viewing.track, "pretend");
+    return plate ? facing(rival, plate, viewing.analysis.times.top) : null;
+  }, [rival, viewing]);
   // The button that led here is gone, so the keyboard and the reader land on the result.
   const result = useRef<HTMLDivElement>(null);
   const showing = !!viewing;
@@ -326,10 +348,18 @@ export default function Live({ nav, shots, setShots, onPick, onSample, onClose }
             <button className="btn" onClick={again}>
               {t("Swing again", "再挥一次")}
             </button>
-            <SavePoster shot={viewing} />
+            <Send shot={viewing} back={!!rival} />
+            <SavePoster shot={viewing} rival={rival} />
           </div>
         </div>
-        <Plate key={viewing.id} analysis={viewing.analysis} track={viewing.track} club="pretend" />
+        <Plate
+          key={viewing.id}
+          analysis={viewing.analysis}
+          track={viewing.track}
+          club="pretend"
+          rival={behind}
+          note={behind && t("The pale one behind is theirs. You both set off together.", "后面浅色的是对方的，两杆同时起步。")}
+        />
         <div className="after">
           {strip}
           <p className="note">
@@ -345,6 +375,7 @@ export default function Live({ nav, shots, setShots, onPick, onSample, onClose }
     );
   }
 
+  const theirs = hung ? facing(rival, hung.plate, hung.top) : rival;
   const say = fresh && last ? words(last) : CUE[cue];
   return (
     <div className="head live">
@@ -395,7 +426,12 @@ export default function Live({ nav, shots, setShots, onPick, onSample, onClose }
           role="img"
           aria-label={hung && fresh ? t("Your swing, held at the strike", "你的挥杆，定格在触球一刻") : scene ? t("You, as the camera sees you", "镜头里的你") : t("Where you will stand", "你要站的位置")}
         >
-          <g className="room" style={{ transform: room(hung) }}>
+          <g className="room" style={{ transform: room(hung, theirs) }}>
+            {theirs && (
+              <g className="theirs" transform={`translate(${hung?.x ?? 0} 0)`}>
+                <Hang plate={theirs.plate} />
+              </g>
+            )}
             {hung && (
               <g transform={`translate(${hung.x} 0)`}>
                 <Hang plate={hung.plate} />
@@ -433,7 +469,46 @@ export default function Live({ nav, shots, setShots, onPick, onSample, onClose }
   );
 }
 
-function SavePoster({ shot }: { shot: Shot }) {
+/** Hands over a link with the swing inside it: the share sheet on a phone, the clipboard elsewhere. */
+function Send({ shot, back }: { shot: Shot; back: boolean }) {
+  const { t } = useLang();
+  const [told, setTold] = useState<Bi | null>(null);
+  const code = useMemo(() => {
+    const plate = makePlate(shot.analysis, shot.track, "pretend");
+    return plate && pack(plate, shot.analysis.times, shot.fps < ROUGH_FPS);
+  }, [shot]);
+  if (!code) return null; // part of the swing was never seen, so there is nothing whole to send
+  const send = async () => {
+    const url = `${window.location.origin}/s?c=${code}`;
+    if (matchMedia("(pointer: coarse)").matches && navigator.share) {
+      try {
+        return await navigator.share({ url, title: t("Match this swing", "跟上这一杆") });
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return; // they closed the sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setTold({ en: "Link copied. It holds the drawing and its timing, no picture of you.", zh: "链接已复制。里面只有这张图和时间，没有你的画面。" });
+    } catch {
+      setTold({ en: "The link couldn't be copied. Try again.", zh: "链接没有复制成功，请再试。" });
+    }
+  };
+  return (
+    <>
+      <button className="btn quiet" onClick={send}>
+        {back ? t("Send yours back", "把你的发回去") : t("Challenge a friend", "向朋友挑战")}
+      </button>
+      {told && (
+        <span className="note told" role="status">
+          {t(told.en, told.zh)}
+        </span>
+      )}
+    </>
+  );
+}
+
+function SavePoster({ shot, rival }: { shot: Shot; rival: Drawn | null }) {
   const { t } = useLang();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -445,14 +520,15 @@ function SavePoster({ shot }: { shot: Shot }) {
     try {
       const rough = shot.fps < ROUGH_FPS;
       const r = ratio(shot).toFixed(1);
+      const big = rival ? beside(shot, rival) : verdict(ratio(shot));
       const blob = await drawPoster(plate, shot.analysis.times.impact, {
-        big: t(verdict(ratio(shot)).en, verdict(ratio(shot)).zh),
+        big: t(big.en, big.zh),
         small: t(
           `${rough ? "About " : ""}${r}\u00a0to\u00a01, backswing time against downswing time.`,
           `上杆时间比下杆时间，${rough ? "约 " : ""}${r}\u00a0比\u00a01。`
         ),
         foot: `Track·Y  ${window.location.host}`,
-      });
+      }, facing(rival, plate, shot.analysis.times.top)?.plate);
       await givePoster(blob, `swing-${r}-to-1.png`);
     } catch {
       setFailed(true);

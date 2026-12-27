@@ -1,8 +1,8 @@
 // The swing as a picture to keep: the same lines as on screen, drawn large on one sheet.
-import type { Body, P, Plate } from "./plate";
+import { around, type Body, type P, type Plate } from "./plate";
 
 const W = 1080, H = 1350, M = 72;
-const GROUND = "#e4ebe5", INK = "#10231a", QUIET = "#45574d", FAINT = "#7f9788", PALE = "#a9bbae", MARK = "#ff4b1f";
+const GROUND = "#e4ebe5", INK = "#10231a", QUIET = "#45574d", FAINT = "#7f9788", PALE = "#a9bbae", THEIRS = "#bccabf", MARK = "#ff4b1f";
 const FACE = '"Schibsted Grotesk Variable", system-ui, "PingFang SC", "Noto Sans SC", sans-serif';
 
 export type PosterWords = { big: string; small: string; foot: string };
@@ -44,7 +44,7 @@ function figure(c: CanvasRenderingContext2D, body: Body, k: number, at: (p: P) =
   for (const l of body.arms) line(l, 0.036, INK);
 }
 
-export async function drawPoster(plate: Plate, moment: number, words: PosterWords): Promise<Blob> {
+export async function drawPoster(plate: Plate, moment: number, words: PosterWords, behind?: Plate | null): Promise<Blob> {
   await document.fonts.load(`700 100px ${FACE}`);
   await document.fonts.load(`500 30px ${FACE}`);
   const canvas = document.createElement("canvas");
@@ -55,9 +55,10 @@ export async function drawPoster(plate: Plate, moment: number, words: PosterWord
   c.fillRect(0, 0, W, H);
   c.lineCap = c.lineJoin = "round";
 
-  const { k, at } = fit(plate.box, M, M, W - 2 * M, H - 2 * M - 270);
-  for (const f of plate.flashes) {
-    c.strokeStyle = f.part === "down" ? INK : FAINT;
+  const { k, at } = fit(around(plate.box, behind?.box), M, M, W - 2 * M, H - 2 * M - 270);
+  const lines = [...(behind?.flashes ?? []).map((f) => ({ ...f, col: THEIRS })), ...plate.flashes.map((f) => ({ ...f, col: f.part === "down" ? INK : FAINT }))];
+  for (const f of lines) {
+    c.strokeStyle = f.col;
     c.lineWidth = Math.max(2.5, 0.0055 * k);
     c.beginPath();
     c.moveTo(...at(f.line[0]));

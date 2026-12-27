@@ -13,6 +13,7 @@ import { headline, refreshWords } from "@/lib/verdict";
 import { BigLine } from "./BigLine";
 import { useLang } from "./Lang";
 import Section from "./Section";
+import Filming from "./Filming";
 import Plate from "./Plate";
 import Shift from "./Shift";
 
@@ -156,7 +157,7 @@ export default function Home({
         )}
         {!last && <OneThing onSample={onSample} />}
         <Trust />
-        <Filming />
+        <Filming analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} />
         <Foot />
       </main>
     </>
@@ -212,28 +213,6 @@ function Trust() {
   ];
   return (
     <Section title={t("How far to trust it", "可以信到什么程度")}>
-      <dl className="plain">
-        {rows.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </Section>
-  );
-}
-
-function Filming() {
-  const { t } = useLang();
-  const rows = [
-    [t("Phone", "手机"), t("Upright, propped still, at hip height.", "竖着放稳，与髋同高。")],
-    [t("Angle", "角度"), t("Facing you, or behind your hands looking down the target line.", "正对着你，或在手的后方朝目标线拍。")],
-    [t("Frame", "取景"), t("All of you and all of the club, start to finish, as large as they fit. The bigger you are in the picture, the better the reading.", "从起杆到收杆，全身和整支球杆都要入镜，并尽量占满画面。人越大，读数越准。")],
-    [t("Length", "时长"), t("Up to three minutes. It finds each swing in the clip by itself.", "最长三分钟。它会自己找出每一次挥杆。")],
-  ];
-  return (
-    <Section title={t("How to film it", "怎么拍")}>
       <dl className="plain">
         {rows.map(([k, v]) => (
           <div key={k}>

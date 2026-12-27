@@ -14,7 +14,7 @@ import ClubCard from "./ClubCard";
 import { coachReady } from "@/lib/coach-ticket.client";
 import CoachCard from "./CoachCard";
 import ConsistencyCard from "./ConsistencyCard";
-import Fig from "./Fig";
+import { FigButton } from "./Fig";
 import Glossary from "./Glossary";
 import { Foot } from "./Home";
 import { useLang } from "./Lang";
@@ -27,7 +27,7 @@ import SequenceCard from "./SequenceCard";
 import { BigLine, PHASE_NAME } from "./BigLine";
 import SpeedChart from "./SpeedChart";
 import StillPlayer from "./StillPlayer";
-import Plate from "./Plate";
+import Plate, { type Mark } from "./Plate";
 
 const CLUBS: { key: Club; en: string; zh: string }[] = [
   { key: "driver", en: "Driver", zh: "木杆" },
@@ -91,6 +91,8 @@ export default function Results({
 }) {
   const { t, bi, split } = useLang();
   const [seekSig, setSeekSig] = useState<{ t: number; n: number } | null>(null);
+  const [pin, setPin] = useState<Mark | null>(null); // tapped, so it stays
+  const [over, setOver] = useState<Mark | null>(null);
   const cur = swings[sel];
   const a = cur.analysis;
   const m = a.metrics;
@@ -134,6 +136,11 @@ export default function Results({
   // would contradict the caution above it.
   const reliable = swings.map((s, i) => ({ a: s.analysis, i })).filter((x) => x.a.quality.confidence !== "low");
   const excluded = swings.length - reliable.length;
+  const points = [
+    { mark: "tempo" as const, k: t("Tempo", "节奏"), v: Number.isFinite(m.tempoRatio) ? tempo : "–", unit: t("to 1", "比 1"), grade: word(mread.tempo) },
+    { mark: "sway" as const, k: t("Head sideways", "头部左右"), v: `${m.headSwayPct.toFixed(0)}%`, unit: t("of height", "身高"), grade: word(mread.sway) },
+    { mark: "lift" as const, k: t("Head up/down", "头部上下"), v: `${m.headVertPct.toFixed(0)}%`, unit: t("of height", "身高"), grade: word(mread.vert) },
+  ];
   const still = (name: string) => cur.stills.find((s) => s.name === name)?.url ?? cur.stills[0]?.url;
 
   return (
@@ -153,12 +160,30 @@ export default function Results({
         <div className="finding">
           <BigLine text={bi(headline(a, topFault))} />
           <p className="lead">{finding}</p>
+          <div className="points" role="group" aria-label={t("Show it on the body", "在身体上显示")}>
+            {points.map(({ mark, ...fig }) => (
+              <FigButton
+                key={mark}
+                {...fig}
+                on={(over ?? pin) === mark}
+                onShow={(on) => setOver(on ? mark : null)}
+                onPin={(el) => {
+                  // On a phone the picture is below the numbers, so bring both into view.
+                  const plate = el.closest(".hero")?.querySelector(".plate > svg");
+                  if (plate && plate.getBoundingClientRect().bottom > window.innerHeight) el.scrollIntoView({ block: "start", behavior: "smooth" });
+                  setOver(null);
+                  setPin((was) => (was === mark ? null : mark));
+                }}
+              />
+            ))}
+          </div>
         </div>
         <Plate
           key={cur.id}
           analysis={a}
           track={cur.extraction}
           club={club}
+          show={over ?? pin}
           note={cur.demo ? t("This swing is made up.", "这一杆是编出来的。") : undefined}
         />
       </div>
@@ -297,14 +322,6 @@ export default function Results({
           </div>
         </Section>
 
-        <Section title={t("The numbers to trust", "可靠的数据")}>
-          <div className="figs three">
-            <Fig k={t("Tempo", "节奏")} v={!Number.isFinite(m.tempoRatio) ? "–" : tempo} unit={t("to 1", "比 1")} grade={word(mread.tempo)} />
-            <Fig k={t("Head, side to side", "头部左右移动")} v={`${m.headSwayPct.toFixed(0)}%`} unit={t("of height", "身高")} grade={word(mread.sway)} />
-            <Fig k={t("Head, up and down", "头部上下移动")} v={`${m.headVertPct.toFixed(0)}%`} unit={t("of height", "身高")} grade={word(mread.vert)} />
-          </div>
-        </Section>
-
         {swings.length > 1 && (
           <Section
             title={t("How well you repeat", "重复得有多稳")}
@@ -331,10 +348,7 @@ export default function Results({
               )}
             >
               <SpeedChart analysis={a} heightCm={heightCm} onHeightCm={onHeightCm} />
-            </Fold>
-          )}
-          {a.speed && (
-            <Fold title={t("Too fast or too slow?", "太快还是太慢？")}>
+              <h3 style={{ margin: "32px 0 16px" }}>{t("Too fast or too slow?", "太快还是太慢？")}</h3>
               <PaceCard analysis={a} />
             </Fold>
           )}

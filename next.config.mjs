@@ -49,6 +49,8 @@ const engine = JSON.parse(readFileSync("node_modules/@mediapipe/tasks-vision/pac
 const nextConfig = {
   // Pose detection + analysis run entirely client-side (MediaPipe WASM, served from here).
   env: { NEXT_PUBLIC_ENGINE_VERSION: engine },
+  // The picture for a shared swing sets its own type, so the font files go along with that route.
+  outputFileTracingIncludes: { "/s/card": ["./assets/*.ttf"] },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

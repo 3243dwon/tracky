@@ -19,6 +19,12 @@ good at, flags only faults that cost you a strike, and says what one camera can'
   notices when you settle and swing, times it, and hands back your own multi-flash picture to
   save or share. Camera frames are read and dropped; only the figure is kept, and only until
   the page closes. On a slow camera it says "About", because fewer frames make a rougher tempo
+- **Swing against a friend** (`/s?c=…`): send a camera swing as a link. They swing at their own
+  camera, the two are laid over each other, and it says who was longer going back or quicker to
+  the ball. The swing is packed into the link itself (`lib/link.ts`), so there is no database, and
+  the chat preview draws it (`/s/card`)
+- **A picture you can touch**: move over the swing, or drag a finger across it, and the body goes
+  to that moment and says how fast the hands were. Point at a number and it is drawn on the body
 - **Slow-mo player** — skeleton + hand-path tracer drawn live over your video;
   0.25×/0.5×/1×, frame stepping, jump to address/top/impact/finish
 - **Hand speed** — speed curve with peak & impact markers, scaled to mph from
@@ -78,7 +84,12 @@ opt-in: if you turn on AI coaching and tap "Get AI coaching", the
 measured-numbers payload (never video, image or landmarks) is sent to this
 app's `/api/coach` route, which forwards it to Claude. Before that, the page loads
 Cloudflare Turnstile to check the request comes from a person; Turnstile is never
-loaded for a player who has not asked for coaching. Without that, nothing is uploaded.
+loaded for a player who has not asked for coaching. Without that, nothing you film is uploaded.
+
+A shared swing is the other choice you can make. The link holds the drawing: a dozen poses of the
+stick figure, the path of the pretend club, and the timing. It holds no picture and no name. Opening
+the link sends it to this app's server, which draws from it and stores nothing, but whoever has the
+link can see the drawing.
 
 ## Look
 Pale green ground, deep green ink, Schibsted Grotesk only, five fixed text sizes plus one very

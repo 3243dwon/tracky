@@ -29,7 +29,7 @@ const MAX_GAP = 0.1;
 
 /** A pretend swing is caught live, often by a slow camera, and drawn at even steps in between. */
 const LIVE_GAP = 0.15;
-const LIVE_STEP = 1 / 60;
+export const LIVE_STEP = 1 / 60;
 const CLUB = 0.46;
 
 const mix = (a: P, b: P, k: number): P => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
@@ -173,9 +173,21 @@ export function pretendPath(ts: number[], lines: [P, P][], reach: number[], top:
   const furthest = once.reduce((m, v, i) => (Math.abs(ts[i] - top) < 0.12 && (m < 0 || way * v[2] > way * once[m][2]) ? i : m), -1);
   const angles = oneTurn(once.map((v) => v[2]), trust, way, Math.max(0, furthest));
   const calm = steady(once.map((v, i) => [v[0], v[1], angles[i]]), 0.03, trust);
+  const at = glide(ts, calm);
+  return (t) => clubLine(at(t));
+}
+
+/** A club from its grip and the way it points. */
+export const clubLine = ([x, y, a]: number[]): [P, P] => [
+  [x, y],
+  [x + CLUB * Math.cos(a), y + CLUB * Math.sin(a)],
+];
+
+/** A smooth way through rows of numbers taken at uneven times. */
+export function glide(ts: number[], rows: number[][]): (t: number) => number[] {
   const slope = (i: number, n: number) => {
     const [a, b] = [Math.max(0, i - 1), Math.min(ts.length - 1, i + 1)];
-    return b > a ? (calm[b][n] - calm[a][n]) / (ts[b] - ts[a]) : 0;
+    return b > a ? (rows[b][n] - rows[a][n]) / (ts[b] - ts[a]) : 0;
   };
   return (t) => {
     let j = ts.findIndex((x) => x >= t);
@@ -183,17 +195,13 @@ export function pretendPath(ts: number[], lines: [P, P][], reach: number[], top:
     const i = Math.max(0, j - 1);
     const len = ts[j] - ts[i];
     const u = len ? Math.min(1, Math.max(0, (t - ts[i]) / len)) : 0;
-    const [x, y, a] = [0, 1, 2].map(
-      (n) =>
-        (1 + 2 * u) * (1 - u) ** 2 * calm[i][n] +
+    return rows[0].map(
+      (_, n) =>
+        (1 + 2 * u) * (1 - u) ** 2 * rows[i][n] +
         u * (1 - u) ** 2 * len * slope(i, n) +
-        u * u * (3 - 2 * u) * calm[j][n] +
+        u * u * (3 - 2 * u) * rows[j][n] +
         u * u * (u - 1) * len * slope(j, n)
     );
-    return [
-      [x, y],
-      [x + CLUB * Math.cos(a), y + CLUB * Math.sin(a)],
-    ];
   };
 }
 
@@ -207,7 +215,7 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
   const pretend = club === "pretend";
   const maxGap = pretend ? LIVE_GAP : MAX_GAP;
   const { frames, times, width, height } = src;
-  const { address, top, impact, finish } = a.times;
+  const { address, top, finish } = a.times;
   if (!(finish > address)) return null;
   const seen = times.flatMap((t, i) => (frames[i] && t >= address - maxGap && t <= finish + maxGap ? [i] : []));
   if (seen.length < 4) return null;
@@ -253,20 +261,31 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
   };
 
   const inside = seen.filter((i) => times[i] >= address && times[i] <= finish);
+  const when = pretend ? evenly(address, finish) : inside.map((i) => times[i]);
+  const steps = inside.slice(1).map((i, k) => times[i] - times[inside[k]]).sort((x, y) => x - y);
+  return develop(at, a.times, when, inside.map((i) => times[i]), {
+    step: pretend ? LIVE_STEP : (steps[Math.floor(steps.length / 2)] ?? 0),
+    of: pretend ? "pretend" : useClub ? "club" : "arms",
+  });
+}
+
+export type Marks = { address: number; top: number; impact: number; finish: number };
+
+/** The moments a pretend swing is drawn at. */
+export const evenly = (from: number, to: number) =>
+  Array.from({ length: Math.floor((to - from) / LIVE_STEP) + 1 }, (_, i) => from + i * LIVE_STEP);
+
+/** Fires the flashes, and finds the sheet that holds them and every body in `stood`. */
+export function develop(at: Plate["at"], { address, top, impact, finish }: Marks, when: number[], stood: number[], kind: Pick<Plate, "step" | "of">): Plate {
   const flash = (t: number): Flash | null => {
     const line = at(t)?.line;
     return line ? { t, line, part: t <= top ? "back" : t <= impact ? "down" : "through" } : null;
   };
-  const when = pretend
-    ? Array.from({ length: Math.floor((finish - address) / LIVE_STEP) + 1 }, (_, i) => address + i * LIVE_STEP)
-    : inside.map((i) => times[i]);
   const flashes = when.flatMap((t) => flash(t) ?? []);
-  const steps = inside.slice(1).map((i, k) => times[i] - times[inside[k]]).sort((x, y) => x - y);
   const strike = flash(impact);
-
   const pts: P[] = [...flashes, ...(strike ? [strike] : [])].flatMap((f) => f.line);
-  for (const i of inside) {
-    const b = at(times[i])!.body;
+  for (const t of stood) {
+    const b = at(t)!.body;
     pts.push([b.head[0], b.head[1] - 0.08], ...b.limbs.flat(), ...(b.guess ?? []).flat(), ...b.arms.flat());
   }
   const xs = pts.map((p) => p[0]);
@@ -277,11 +296,44 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
   return {
     start: address,
     end: finish,
-    step: pretend ? LIVE_STEP : (steps[Math.floor(steps.length / 2)] ?? 0),
-    of: pretend ? "pretend" : useClub ? "club" : "arms",
+    ...kind,
     flashes,
     strike,
     box: { x, y, w: Math.max(...xs) + pad - x, h: Math.max(0.03, ...ys) + pad - y },
     at,
   };
+}
+
+/** A sheet that holds both. */
+export function around(a: Plate["box"], b?: Plate["box"] | null): Plate["box"] {
+  if (!b) return a;
+  const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+
+/** The moment nearest a point on the picture. Lines from the way back and the way down cross, so the one closer in time to where you already are wins a near tie. */
+export function nearest(plate: Plate, [x, y]: P, now: number): number {
+  let best = { t: now, cost: Infinity };
+  for (const { t, line: [a, b] } of plate.flashes) {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    // Carried on past the tip, so the empty paper outside the fan still belongs to a line.
+    const u = Math.min(2, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    const cost = Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy) + 0.35 * Math.abs(t - now);
+    if (cost < best.cost) best = { t, cost };
+  }
+  return best.t;
+}
+
+/** How fast the hands are going at each moment, as a share of their fastest. */
+export function handPace(plate: Plate): (t: number) => number {
+  const WIN = 0.025;
+  const at = (t: number) => {
+    const a = plate.at(Math.max(plate.start, t - WIN));
+    const b = plate.at(Math.min(plate.end, t + WIN));
+    if (!a || !b) return 0;
+    const len = Math.min(plate.end, t + WIN) - Math.max(plate.start, t - WIN);
+    return Math.hypot(b.body.hands[0] - a.body.hands[0], b.body.hands[1] - a.body.hands[1]) / len;
+  };
+  const top = Math.max(1e-6, ...plate.flashes.map((f) => at(f.t)));
+  return (t) => Math.min(1, at(t) / top);
 }
