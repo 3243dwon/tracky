@@ -14,9 +14,9 @@ describe("applyOutcome — passthrough", () => {
     expect(r.note).toBeNull();
   });
 
-  it("a flush report relates to nothing (no note, no re-rank)", () => {
+  it("a flush report gets an answer but moves nothing", () => {
     const r = applyOutcome([pathFault()], "flush", "R", false);
-    expect(r.note).toBeNull();
+    expect(r.note).toContain("flush");
     expect(r.faults[0].reported).toBeUndefined();
   });
 });
@@ -118,5 +118,16 @@ describe("outcomeChips — handedness-correct labels", () => {
     expect(r.label).toContain("right");
     expect(l.label).toContain("左");
     expect(l.label).toContain("left");
+  });
+});
+
+describe("applyOutcome: a hook or a push with no path measured", () => {
+  it("does not blame the missing over-the-top path, which gives the opposite miss", () => {
+    for (const o of ["hook", "push"] as const) {
+      const r = applyOutcome([], o, "R", false);
+      expect(r.note).toContain("opposite path");
+      expect(r.note).not.toContain("over-the-top");
+    }
+    expect(applyOutcome([], "slice", "R", false).note).toContain("over-the-top");
   });
 });

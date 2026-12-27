@@ -8,18 +8,19 @@ consistency.
 
 **Live:** https://tracky816.vercel.app
 
-Formerly `swing-cv-web` (the package name hasn't changed); the web sibling of
+Formerly `swing-cv-web`; the web sibling of
 the Python `swing-cv` tool. Honest by design: it measures what 2D pose is
-actually validated for, flags only mishit-causing faults, and — per
-strokes-gained research — tells you when your swing isn't your real scoring leak.
+good at, flags only faults that cost you a strike, and says what one camera can't see.
+
+![The opening screen: a drawn golfer at impact inside a fan of club lines, one for every 1/60 second](app/opengraph-image.png)
 
 ## Features
 - **Slow-mo player** — skeleton + hand-path tracer drawn live over your video;
   0.25×/0.5×/1×, frame stepping, jump to address/top/impact/finish
 - **Hand speed** — speed curve with peak & impact markers, scaled to mph from
   your height (clearly labeled an estimate; hands ≠ clubhead)
-- **Pace** — tempo-based "too quick / on pace / too slow" read, plus where your
-  peak hand speed sits against a typical range for your height
+- **Pace** — tempo-based "too quick / on pace / too slow" read from the ratio
+  of backswing to downswing, so slow-mo clips read the same
 - **Kinematic sequence (experimental)** — pelvis/torso/hands firing order +
   timing before impact, X-factor top vs downswing stretch, from single-camera
   depth estimates with honesty caveats
@@ -38,8 +39,8 @@ strokes-gained research — tells you when your swing isn't your real scoring le
 - **Long videos** — a motion-energy scan finds each swing in a range session
   (up to 3 min), then each swing is analyzed separately; multiple files work too
 - **Consistency panel** — mean ± SD across swings, most-variable metric
-  highlighted; repeatability of your own motion is the skill marker the
-  research actually supports (r = 0.801, same 2D method)
+  highlighted; one camera compares you with yourself far better than
+  with anyone else
 - **Swing Library + progress** — saves analyses on-device (IndexedDB), compares
   swings side by side, and reads a trend over time (it needs at least 4 swings
   before it will call anything a trend)

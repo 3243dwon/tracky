@@ -10,6 +10,7 @@ import {
   swingQuality,
   analyzeSwing,
   squared,
+  tiedPeaks,
   interpNaN,
   type Metrics,
 } from "./analysis";
@@ -410,5 +411,13 @@ describe("squared: one unit both ways", () => {
       expect(Math.abs(m.headSwayPct - d.metrics.headSwayPct)).toBeLessThan(1);
       expect(Math.abs(Math.abs(m.hipSwayBackPct) - d.metrics.hipSwayBackPct)).toBeLessThan(1);
     });
+  });
+});
+
+describe("tiedPeaks", () => {
+  it("calls two peaks on one frame a tie, not an order", () => {
+    const at = (name: "pelvis" | "torso" | "hands", t: number) => ({ name, t, msBeforeImpact: 0 });
+    expect(tiedPeaks([at("pelvis", 1), at("torso", 1), at("hands", 1.1)])).toBe(true);
+    expect(tiedPeaks([at("pelvis", 1), at("torso", 1.05), at("hands", 1.1)])).toBe(false);
   });
 });

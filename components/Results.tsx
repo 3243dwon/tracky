@@ -11,6 +11,7 @@ import type { Bi } from "@/lib/lang";
 import type { SwingResult } from "@/lib/swing";
 import { headline } from "@/lib/verdict";
 import ClubCard from "./ClubCard";
+import { coachReady } from "@/lib/coach-ticket.client";
 import CoachCard from "./CoachCard";
 import ConsistencyCard from "./ConsistencyCard";
 import Fig from "./Fig";
@@ -118,10 +119,15 @@ export default function Results({
       )
     : topFault
       ? split(topFault.mishit)
-      : t(
-          "That is your backswing against your downswing. The camera sees nothing that would cost you a strike.",
-          "这是上杆与下杆的时间比。镜头没有看到会影响触球的问题。"
-        );
+      : mread.allGood
+        ? t(
+            "That is your backswing against your downswing. The camera sees nothing that would cost you a strike.",
+            "这是上杆与下杆的时间比。镜头没有看到会影响触球的问题。"
+          )
+        : t(
+            "That is your backswing against your downswing. No real fault here, so what follows is fine tuning.",
+            "这是上杆与下杆的时间比。没有明显的毛病，下面只是微调。"
+          );
 
   // Only clean swings anchor the repeatability read: folding a shaky one into the spread
   // would contradict the caution above it.
@@ -241,7 +247,7 @@ export default function Results({
           </Section>
         )}
 
-        <Section title={t("The camera can't see the ball", "镜头看不到球")} lead={t("You can. Tell it, and the drill takes that into account.", "但你看得到。告诉它，练习建议会一起考虑。")}>
+        <Section title={t("The camera can't see the ball", "镜头看不到球")} lead={t("You can. Tell it, and it checks your answer against what it measured.", "但你看得到。告诉它，它会拿来和测量结果对照。")}>
           <div className="setup">
             <div>
               <p className="small">{t("What it did", "球怎么飞的")}</p>
@@ -320,12 +326,12 @@ export default function Results({
                 "这是手，不是杆头：杆身会把它放大好几倍。用它来比较你自己的挥杆。"
               )}
             >
-              <SpeedChart analysis={a} heightCm={heightCm} onHeightCm={onHeightCm} club={selClub} />
+              <SpeedChart analysis={a} heightCm={heightCm} onHeightCm={onHeightCm} />
             </Fold>
           )}
           {a.speed && (
             <Fold title={t("Too fast or too slow?", "太快还是太慢？")}>
-              <PaceCard analysis={a} heightCm={heightCm} club={selClub} />
+              <PaceCard analysis={a} />
             </Fold>
           )}
           {a.sequence && (
@@ -370,7 +376,7 @@ export default function Results({
           </Fold>
         </section>
 
-        {!cur.demo && <CoachCard analysis={a} mread={mread} faults={faults} club={selClub} hand={hand} outcome={outcome} />}
+        {!cur.demo && coachReady && <CoachCard analysis={a} mread={mread} faults={faults} club={selClub} hand={hand} outcome={outcome} />}
 
         {skipped.length > 0 && (
             <p className="note" style={{ marginTop: 20 }}>

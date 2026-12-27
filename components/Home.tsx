@@ -8,6 +8,7 @@ import { demoAnalyses, demoBody } from "@/lib/demo";
 import { decodeFramesXY, getPayload, listMeta, type SavedMeta } from "@/lib/library";
 import { applyOutcome } from "@/lib/outcome";
 import type { Extraction } from "@/lib/pose";
+import { coachReady } from "@/lib/coach-ticket.client";
 import { headline, refreshWords } from "@/lib/verdict";
 import { BigLine } from "./BigLine";
 import { useLang } from "./Lang";
@@ -247,10 +248,12 @@ export function Foot() {
   return (
     <footer>
       <p className="note">
-        {t(
-          "Your video is read on your device and stays there. AI coaching is off until you turn it on, and then it sends numbers, never pictures.",
-          "视频只在你的设备上分析，也只留在那里。AI 教练默认关闭；启用后只发送数字，不发送画面。"
-        )}
+        {t("Your video is read on your device and stays there.", "视频只在你的设备上分析，也只留在那里。")}{" "}
+        {coachReady &&
+          t(
+            "AI coaching is off until you turn it on, and then it sends numbers, never pictures.",
+            "AI 教练默认关闭；启用后只发送数字，不发送画面。"
+          )}
       </p>
       <p className="note links">
         <a href="https://tzyh3243.com">{t("Made by tzyh3243", "tzyh3243 出品")}</a>

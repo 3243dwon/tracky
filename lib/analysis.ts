@@ -332,6 +332,9 @@ export function interpNaN(a: number[]): number[] {
   return out;
 }
 
+/** Two parts of the body that peaked on the same frame: too close to put in order. */
+export const tiedPeaks = (peaks: SequencePeak[]) => peaks.some((p, i) => i > 0 && p.t === peaks[i - 1].t);
+
 export function computeSpeed(frames: Frame[], times: number[], phases: Phases): SpeedAnalysis | null {
   const n = frames.length;
   if (n < 7 || times.length !== n) return null;
@@ -444,7 +447,9 @@ export function computeSequence(
     { name: "torso" as const, t: times[pT], msBeforeImpact: Math.round((tImpact - times[pT]) * 1000) },
     { name: "hands" as const, t: times[pH], msBeforeImpact: Math.round((tImpact - times[pH]) * 1000) },
   ].sort((a, b) => a.t - b.t);
-  const textbook = peaks[0].name === "pelvis" && peaks[1].name === "torso" && peaks[2].name === "hands";
+  // Peaks on the same frame have no order, so a tie is never called the textbook one.
+  const textbook =
+    peaks[0].name === "pelvis" && peaks[1].name === "torso" && peaks[2].name === "hands" && !tiedPeaks(peaks);
 
   const sequence: SequenceAnalysis = { t: times.slice(), pelvis: wP, torso: wT, hands: hands.v, peaks, textbook };
 

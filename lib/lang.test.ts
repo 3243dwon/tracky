@@ -60,3 +60,11 @@ describe("toBi", () => {
     expect(toBi({ type: "error" }).en).toMatch(/didn't load/);
   });
 });
+
+describe("toBi", () => {
+  it("turns the browser's fetch words into something a person can act on", () => {
+    for (const m of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."])
+      expect(toBi(new TypeError(m)).en).toContain("Check your connection");
+    expect(toBi(new Error("Something else")).en).toBe("Something else");
+  });
+});

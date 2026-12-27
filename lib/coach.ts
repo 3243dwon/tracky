@@ -74,7 +74,7 @@ export function buildCoachPayload(
       headSwayRead: mread.sway.en,
       headVertPct: Math.round(m.headVertPct),
       headVertRead: mread.vert.en,
-      handSpeedRead: mread.hand ? mread.hand.en : null,
+      handSpeedRead: null,
       spineAddrDeg: Math.round(m.spineAddrDeg),
       spineTopDeg: Math.round(m.spineTopDeg),
       spineImpactDeg: Math.round(m.spineImpactDeg),

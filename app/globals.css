@@ -37,6 +37,10 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 a { color: inherit; }
 b { font-weight: 600; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* a slider is ringed at its thumb; a box around the row would cut through the labels */
+input[type="range"]:focus-visible { outline: none; }
+input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 3px; }
+input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* ---------- type: 12/18, 14/21, 16/24, 20/28, 28/32, then one very large line ---------- */
 .big {
@@ -47,7 +51,7 @@ b { font-weight: 600; }
   letter-spacing: -0.045em;
   text-wrap: balance;
 }
-html[lang="zh"] .big { line-height: 1.08; letter-spacing: -0.01em; font-size: clamp(42px, 7vw, 88px); }
+html[lang="zh"] .big { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.08; letter-spacing: -0.01em; font-size: clamp(42px, 7vw, 88px); }
 h2 { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; }
 h3 { font-size: 20px; line-height: 28px; font-weight: 600; }
 .lead { font-size: 20px; line-height: 28px; max-width: 46ch; text-wrap: pretty; }
@@ -292,6 +296,7 @@ footer { margin-top: var(--gap); padding-top: 20px; border-top: 1px solid var(--
   position: fixed; right: 0; bottom: 0; width: 96px; height: 96px;
   opacity: 0.02; pointer-events: none; z-index: 2147483647;
 }
+.procvid.off { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

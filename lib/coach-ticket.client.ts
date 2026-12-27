@@ -28,6 +28,9 @@ declare global {
   }
 }
 
+/** Without a site key coaching can never start here, so the page does not offer it. */
+export const coachReady = !!SITE_KEY;
+
 export class CoachNotConfigured extends Error {}
 
 let script: Promise<TurnstileApi> | null = null;

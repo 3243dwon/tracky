@@ -48,6 +48,12 @@ type CompareData = {
   b: { analysis: Analysis; stills: Still[]; meta: SavedMeta };
 };
 
+// Each screen has its own address, so the browser's Back button moves inside the app.
+type View = "" | "sample" | "swing" | "reading" | "library" | "compare";
+const readView = () => window.location.hash.slice(1).replace("demo", "sample") as View;
+
+const isVideo = (f: File) => (f.type ? f.type.startsWith("video/") : /\.(mp4|mov|m4v|webm|avi|mkv|3gp)$/i.test(f.name));
+
 const fmtT = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export default function Page() {
@@ -74,6 +80,9 @@ export default function Page() {
   const [savedTick, setSavedTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const persistAsked = useRef(false);
+  const ownRef = useRef<SwingResult[]>([]); // the last real reading, so Back from the sample finds it
+  const readRef = useRef<{ stop: AbortController; done: Promise<void> } | null>(null);
+  const synced = useRef(false);
 
   function flash(en: string, zh: string) {
     const m = { en, zh };
@@ -86,9 +95,60 @@ export default function Page() {
     if (saved >= 120 && saved <= 220) setHeightCmState(saved);
     const savedHand = localStorage.getItem("swingcv-hand");
     if (savedHand === "R" || savedHand === "L") setHandState(savedHand);
-    if (window.location.hash === "#demo") loadDemo();
-    if (window.location.hash === "#library") setOverlay("library");
+    if (readView() === "sample") loadDemo();
+    else if (readView() === "library") setOverlay("library");
+    // The other screens can't be reopened from an address alone.
+    else if (readView()) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
+
+  const view: View =
+    overlay !== "none"
+      ? overlay
+      : stage === "done"
+        ? swings[sel]?.demo
+          ? "sample"
+          : "swing"
+        : stage === "idle"
+          ? ""
+          : "reading";
+
+  useEffect(() => {
+    // The first pass only starts from the address; the effect above is still acting on it.
+    if (!synced.current) {
+      synced.current = true;
+      return;
+    }
+    const was = readView();
+    if (view === was) return;
+    const url = view ? `#${view}` : window.location.pathname + window.location.search;
+    // A finished reading takes the place of its progress screen, so Back skips over it.
+    if (was === "reading") window.history.replaceState(null, "", url);
+    else window.history.pushState(null, "", url);
+  }, [view]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const to = readView();
+      readRef.current?.stop.abort();
+      if (to === "library") return setOverlay("library");
+      if (to === "compare") return setOverlay(compare ? "compare" : "library");
+      setOverlay("none");
+      if (to === "sample") return loadDemo();
+      if (to === "swing" && ownRef.current.length) {
+        setSwings(ownRef.current);
+        setSel(0);
+        return setStage("done");
+      }
+      setStage("idle");
+      if (to) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [compare]);
+
+  useEffect(() => {
+    if (stage === "done" && swings.length && !swings[0].demo) ownRef.current = swings;
+  }, [stage, swings]);
 
   function setHeightCm(v: number) {
     setHeightCmState(v);
@@ -136,7 +196,20 @@ export default function Page() {
 
   async function onFiles(files: File[]) {
     if (!files.length) return;
+    // One reading at a time: they share the video element and the pose engine.
+    readRef.current?.stop.abort();
+    const before = readRef.current?.done;
+    const stop = new AbortController();
+    let finished = () => {};
+    const mine = { stop, done: new Promise<void>((r) => (finished = r)) };
+    readRef.current = mine;
+    const { signal } = stop;
+    // The bar only ever moves forward: each step fills its own share of the whole.
+    const share = (from: number, to: number) => (p: number) => {
+      if (!signal.aborted) setPct((was) => Math.max(was, Math.round(from + ((to - from) * p) / 100)));
+    };
     try {
+      setOverlay("none");
       setError(null);
       setSwings([]);
       setSkipped([]);
@@ -146,11 +219,15 @@ export default function Page() {
 
       setStage("model");
       setPct(0);
+      await before;
+      signal.throwIfAborted();
+      if (!files.some(isVideo))
+        throw new BiError("That isn't a video. Choose a clip of your swing.", "这不是视频。请选一段挥杆的视频。");
       setBusy({ en: "Fetching the body-tracking model. First time only.", zh: "正在下载姿态模型，仅首次需要。" });
-      if (!landmarkerRef.current) landmarkerRef.current = await createLandmarker(setPct, (en) => {
-        setPct(0);
-        setBusy({ en, zh: "正在启动姿态引擎…" });
+      if (!landmarkerRef.current) landmarkerRef.current = await createLandmarker(share(0, 20), (en) => {
+        if (!signal.aborted) setBusy({ en, zh: "正在启动姿态引擎…" });
       });
+      signal.throwIfAborted();
       const lm = landmarkerRef.current;
 
       const video = procRef.current!;
@@ -158,7 +235,10 @@ export default function Page() {
       const skips: Bi[] = [];
       const decodeFailedFiles: string[] = []; // files whose frames never decoded (likely HEVC)
 
-      for (const file of files) {
+      for (const [nthFile, file] of files.entries()) {
+        const from = 20 + (80 * nthFile) / files.length;
+        const to = 20 + (80 * (nthFile + 1)) / files.length;
+        const scanned = from + (to - from) / 4;
         if (results.length >= 10) {
           skips.push({ en: `stopped at 10 swings, ${file.name} not read`, zh: `已达 10 次上限，未分析 ${file.name}` });
           break;
@@ -193,9 +273,8 @@ export default function Page() {
           windows = [{ start: 0, end: video.duration }];
         } else {
           setStage("scanning");
-          setPct(0);
           setBusy({ en: `Looking for swings in ${file.name}`, zh: `正在 ${file.name} 里寻找挥杆` });
-          const scan = await scanForSwings(video, setPct);
+          const scan = await scanForSwings(video, share(from, scanned), signal);
           windows = scan.windows;
           fallbackMode = scan.fellBack;
           // Safety net: a long clip is NEVER rejected just because the cheap motion
@@ -218,14 +297,14 @@ export default function Page() {
             });
         }
 
-        for (const win of windows) {
+        for (const [w, win] of windows.entries()) {
           if (results.length >= 10) break;
           setStage("processing");
-          setPct(0);
+          const step = (to - scanned) / windows.length;
           const nth = results.length + 1;
           setBusy({ en: `Following your body through swing ${nth}`, zh: `正在追踪第 ${nth} 次挥杆` });
           try {
-            const extraction = await extractLandmarks(video, lm, setPct, { window: win, scrubWidth: 480, motionWidth: 160 });
+            const extraction = await extractLandmarks(video, lm, share(scanned + step * w, scanned + step * (w + 1)), { signal, window: win, scrubWidth: 480, motionWidth: 160 });
             if (extraction.frames.some(Boolean)) fileHadPose = true;
             if (motionVaried(extraction.motion)) fileHadMotion = true;
             const analysis = analyzeSwing(extraction.frames, extraction.fps, extraction.times, extraction.width / extraction.height);
@@ -267,6 +346,7 @@ export default function Page() {
             acceptedImpacts.push(analysis.times.impact);
             fileProduced = true;
           } catch (err) {
+            if (signal.aborted) throw err;
             const why = toBi(err);
             const at = `${fmtT(win.start)}, ${file.name}: `;
             skips.push({ en: at + why.en, zh: at + why.zh });
@@ -295,13 +375,18 @@ export default function Page() {
           `请从正面或后方拍摄，全身入镜，每次挥杆之间停顿一下。${list("zh")}`
         );
       }
+      signal.throwIfAborted();
       setSwings(results);
       setSkipped(skips);
       setSel(0);
       setStage("done");
     } catch (err) {
+      if (signal.aborted) return; // cancelled: whoever cancelled has already moved the screen on
       setError(toBi(err));
       setStage("error");
+    } finally {
+      if (readRef.current === mine) readRef.current = null;
+      finished();
     }
   }
 
@@ -432,6 +517,11 @@ export default function Page() {
     window.scrollTo({ top: 0 });
   }
 
+  function cancelReading() {
+    readRef.current?.stop.abort();
+    setStage("idle");
+  }
+
   const pick = () => fileRef.current?.click();
   const cur = swings[sel];
   const reading = stage === "model" || stage === "scanning" || stage === "processing";
@@ -481,10 +571,10 @@ export default function Page() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        if (!reading) void onFiles(Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("video/")));
+        if (!reading) void onFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      <video ref={procRef} className="procvid" playsInline muted preload="auto" aria-hidden="true" tabIndex={-1} />
+      <video ref={procRef} className={reading ? "procvid" : "procvid off"} playsInline muted preload="auto" aria-hidden="true" tabIndex={-1} />
       <input ref={fileRef} type="file" accept="video/*" multiple hidden onChange={onInput} />
 
       {toast && (
@@ -539,6 +629,11 @@ export default function Page() {
             <i style={{ width: `${pct}%` }} />
           </div>
           <p className="note">{t("Keep this page open.", "请不要关闭页面。")}</p>
+          <div className="row" style={{ marginTop: 20 }}>
+            <button className="btn quiet" onClick={cancelReading}>
+              {t("Cancel", "取消")}
+            </button>
+          </div>
         </div>
       )}
 

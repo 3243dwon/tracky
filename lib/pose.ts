@@ -263,7 +263,7 @@ export async function extractLandmarks(
   video: HTMLVideoElement,
   landmarker: Landmarker,
   onProgress: (pct: number) => void,
-  opts: { sampleFps?: number; maxFrames?: number; window?: SwingWindow; scrubWidth?: number; motionWidth?: number } = {}
+  opts: { signal?: AbortSignal; sampleFps?: number; maxFrames?: number; window?: SwingWindow; scrubWidth?: number; motionWidth?: number } = {}
 ): Promise<Extraction> {
   const duration = video.duration;
   const width = video.videoWidth;
@@ -315,6 +315,7 @@ export async function extractLandmarks(
     let ts = epoch + Math.round((t - start) * 1000);
     if (ts <= lastTs) ts = lastTs + 1;
     lastTs = ts;
+    tsEpoch = ts + 1000; // kept up to date here, so a cancelled reading can't send the next one back in time
     let res: { landmarks: LM[][] };
     try {
       res = landmarker.detectForVideo(video, ts);
@@ -377,6 +378,7 @@ export async function extractLandmarks(
           if (done) return;
           done = true;
           clearTimeout(watchdog);
+          opts.signal?.removeEventListener("abort", finish);
           video.removeEventListener("ended", finish);
           video.removeEventListener("error", finish);
           resolve();
@@ -406,8 +408,11 @@ export async function extractLandmarks(
         v.requestVideoFrameCallback!(loop);
         video.addEventListener("ended", finish, { once: true });
         video.addEventListener("error", finish, { once: true });
+        opts.signal?.addEventListener("abort", finish, { once: true });
+        if (opts.signal?.aborted) finish();
       });
       video.pause();
+      opts.signal?.throwIfAborted();
       // A short clip can be over before eight frames are through. Judge by what there was.
       if (slower === rate && attempt < 2 && cost.length > 1 && cost.length < 8) slower = playbackRateFor(cost.slice(1), targetStep, rate);
       if (slower >= rate) break;
@@ -418,6 +423,7 @@ export async function extractLandmarks(
     // No rVFC — fall back to seeking (older desktop browsers).
     for (let i = 0; i < nSamples; i++) {
       const t = start + i * targetStep;
+      opts.signal?.throwIfAborted();
       await seekTo(video, t);
       capture(t);
     }
@@ -427,7 +433,6 @@ export async function extractLandmarks(
   const span = times.length > 1 ? times[times.length - 1] - times[0] : 0;
   const fps = span > 0 ? (times.length - 1) / span : nSamples / len;
 
-  tsEpoch = lastTs + 1000;
   return { frames, times, fps, width, height, scrubs, motion };
 }
 
@@ -535,7 +540,8 @@ export type ScanResult = {
 // window list — a scan that finds nothing degrades to whole-clip chunks.
 export async function scanForSwings(
   video: HTMLVideoElement,
-  onProgress: (pct: number) => void
+  onProgress: (pct: number) => void,
+  signal?: AbortSignal
 ): Promise<ScanResult> {
   const duration = video.duration;
   const cap = Math.min(duration, SCAN_CAP_S);
@@ -600,6 +606,7 @@ export async function scanForSwings(
     es.length = 0;
     const step = 0.25;
     for (let t = 0; t < cap; t += step) {
+      signal?.throwIfAborted();
       await seekTo(video, t);
       grab(t);
       onProgress(Math.min(100, Math.round((t / cap) * 100)));
@@ -650,9 +657,12 @@ export async function scanForSwings(
       v.requestVideoFrameCallback!(loop);
       video.addEventListener("ended", () => finish(false), { once: true });
       video.addEventListener("error", () => finish(true), { once: true });
+      signal?.addEventListener("abort", () => finish(false), { once: true });
+      if (signal?.aborted) finish(false);
     });
     video.pause();
     video.playbackRate = 1;
+    signal?.throwIfAborted();
     // Fall back to the deterministic seek scan when fast playback stalled and either
     // gave too few usable diffs (a duplicate-mediaTime HEVC stall still increments
     // `grabbed` but not `es`, so gate on es.length, not grabbed) or never covered most

@@ -2,8 +2,6 @@
 
 import { useState, useEffect } from "react";
 import type { Analysis } from "@/lib/analysis";
-import { gradeHandSpeed } from "@/lib/grade";
-import type { Club } from "@/lib/pace";
 import { bhToMph } from "@/lib/units";
 import Fig from "./Fig";
 import { useLang } from "./Lang";
@@ -14,14 +12,12 @@ export default function SpeedChart({
   analysis,
   heightCm,
   onHeightCm,
-  club,
 }: {
   analysis: Analysis;
   heightCm: number;
   onHeightCm: (v: number) => void;
-  club?: Club | null;
 }) {
-  const { t, bi } = useLang();
+  const { t } = useLang();
   const { ref, inView } = useInView<HTMLDivElement>(0.25);
   const { ref: box, width: W } = useWidth<HTMLDivElement>();
   // Local editable buffer so you can actually TYPE a height: the field holds raw
@@ -68,7 +64,6 @@ export default function SpeedChart({
   const peakMph = bhToMph(sp.peak, heightCm);
   const impactMph = bhToMph(sp.impact, heightCm);
   const gridVals = [vmax * 0.75, vmax * 0.5, vmax * 0.25].map((v) => Math.round(v));
-  const hsg = gradeHandSpeed(sp.peak, club);
 
   // Top reads leftwards of its line and impact rightwards, so the two can't collide.
   const marker = (s: number, label: string, side: "start" | "end") =>
@@ -115,7 +110,6 @@ export default function SpeedChart({
           k={t("Peak, rough", "峰值，粗略")}
           v={`~${peakMph.toFixed(0)}`}
           unit="mph"
-          grade={hsg ? { level: hsg.level, word: bi(hsg) } : null}
         />
         <Fig k={t("At impact, rough", "触球瞬间，粗略")} v={`~${impactMph.toFixed(0)}`} unit="mph" />
         <div className="fig">
