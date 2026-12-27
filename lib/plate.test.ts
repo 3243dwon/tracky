@@ -43,6 +43,16 @@ describe("makePlate", () => {
     }
   });
 
+  it("takes the line under the pointer, however far off in time it is", () => {
+    for (const f of plate.flashes.filter((_, i) => i % 7 === 0)) {
+      const tip = f.line[1];
+      const t = nearest(plate, tip, f.t > 1.1 ? plate.start : plate.end);
+      const got = plate.flashes.find((g) => g.t === t)!.line;
+      const [dx, dy] = [got[1][0] - got[0][0], got[1][1] - got[0][1]];
+      expect(Math.abs((tip[0] - got[0][0]) * dy - (tip[1] - got[0][1]) * dx) / Math.hypot(dx, dy)).toBeLessThan(0.031);
+    }
+  });
+
   it("puts the hands at their fastest on the way down, and nearly still at the top", () => {
     const pace = handPace(plate);
     const fastest = plate.flashes.reduce((m, f) => (pace(f.t) > pace(m.t) ? f : m));

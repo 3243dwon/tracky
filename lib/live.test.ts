@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Frame, LM } from "./analysis";
+import { analyzeSwing, type Frame, type LM } from "./analysis";
 import { demoAnalyses, demoBody } from "./demo";
 import { Catcher, type Caught, type Cue } from "./live";
 import { makePlate } from "./plate";
@@ -86,4 +86,39 @@ describe("the pretend club", () => {
       expect(back.wrong(Math.sign(back.sum)) + down.wrong(Math.sign(down.sum))).toBeLessThan(4);
     }
   });
+});
+
+describe("losing sight of the hands", () => {
+  const gone = (from: number, n: number) => film(0, 30, (f, k) => (k - 30 >= from && k - 30 < from + n ? null : f));
+  it("gives no tempo when the turn at the top was out of sight", () => {
+    // The top is at frame 39 of the swing.
+    for (const from of [35, 37, 38, 39]) expect(gone(from, 5).caught).toHaveLength(0);
+  });
+  it("reads straight across a single dropped frame", () => {
+    const { caught } = gone(39, 1);
+    expect(caught).toHaveLength(1);
+    expect(Math.abs(caught[0].analysis.metrics.tempoRatio - 2.5)).toBeLessThan(0.3);
+  });
+  it("calls a video reading rough for the same reason", () => {
+    const b = demoBody(0, 30);
+    const read = (from: number, n: number) =>
+      analyzeSwing(b.frames.map((f, i) => (i >= from && i < from + n ? null : f)), 30, undefined, b.width / b.height).quality.confidence;
+    expect(read(0, 0)).toBe("high");
+    expect(read(38, 5)).toBe("low");
+  });
+});
+
+it("lets go of hands that went up and came straight back down, and catches the swing after", () => {
+  const b = demoBody(0, 30);
+  const still = b.frames[0]!;
+  const c = new Catcher(b);
+  const lift = (up: number) => still.map((p, n) => (n === 15 || n === 16 ? { ...p, y: p.y - up } : p));
+  let t = 0;
+  const go = (f: Frame) => c.push(f, (t += 1 / 30));
+  for (let i = 0; i < 30; i++) go(still);
+  for (let i = 0; i < 20; i++) go(lift(0.33 * Math.sin((Math.PI * i) / 19)));
+  let cue: Cue = "enter";
+  for (let i = 0; i < 90; i++) cue = go(still).cue;
+  expect(cue).toBe("swing");
+  expect(b.frames.filter((f) => go(f).caught)).toHaveLength(1);
 });

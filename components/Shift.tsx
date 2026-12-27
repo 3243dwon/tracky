@@ -5,15 +5,16 @@ import type { Analysis } from "@/lib/analysis";
 import type { ClubAnalysis } from "@/lib/club";
 import { makePlate, type Track } from "@/lib/plate";
 import { useLang } from "./Lang";
-import { Figure } from "./Plate";
+import { extremes, Figure } from "./Plate";
 
-/** How far the head moved: the body at the ball behind the body at the top, and the gap between them. */
+/** How far the head moved: the body at both ends of it, the earlier one behind, and the gap between them. */
 export default function Shift({ analysis: a, track, club }: { analysis: Analysis; track: Track; club: ClubAnalysis | null }) {
   const { t } = useLang();
   const plate = useMemo(() => makePlate(a, track, club?.path ?? null), [a, track, club]);
-  const from = plate?.at(a.times.address)?.body;
-  const to = plate?.at(a.times.top)?.body;
-  if (!from || !to) return null;
+  // The same two moments that the percentage is measured between.
+  const e = plate && extremes(plate, a.times.impact, 0);
+  if (!e) return null;
+  const { from, to } = e;
   const [x0, x1] = [from.head[0], to.head[0]];
   const pts = [from, to].flatMap((b) => [b.head, ...b.torso, ...b.arms.flat(), ...b.limbs.flat(), ...(b.guess ?? []).flat()]);
   const xs = pts.map((p) => p[0]);
@@ -25,7 +26,7 @@ export default function Shift({ analysis: a, track, club }: { analysis: Analysis
       className="shift"
       viewBox={`${left} ${top - 0.08} ${Math.max(Math.max(...xs) + 0.1, Math.max(x0, x1) + 0.24) - left} ${0.14 - top}`}
       role="img"
-      aria-label={t(`The head at address and at the top, ${pct}% of body height apart`, `瞄球与顶点时头部的位置，相差身高的 ${pct}%`)}
+      aria-label={t(`The head at the two ends of its travel, ${pct}% of body height apart`, `头部移动的两端，相差身高的 ${pct}%`)}
     >
       <Figure body={from} className="ghost" />
       <Figure body={to} />

@@ -89,6 +89,20 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
 .finding .big { max-width: 11em; }
 .finding .lead { margin-top: 20px; }
 .finding .row { margin-top: 24px; gap: 12px; }
+/* the first screen of a phone: the swing, its play button and the way in, before the words */
+@media (max-width: 959px) {
+  .first { display: flex; flex-direction: column; }
+  .first .finding, .first .plate { display: contents; }
+  .first .big { padding-top: 20px; }
+  .first .plate > * { order: 1; }
+  .first .plate > svg { margin-top: 12px; max-height: min(40svh, 480px); }
+  .first .readout { min-height: 21px; margin-top: 4px; font-size: 13px; }
+  .first .scrub { margin-top: 4px; }
+  .first .finding .row { order: 2; margin-top: 12px; }
+  .first .lead { order: 3; margin-top: 24px; }
+  .first .finding .note { order: 4; }
+  .first .plate .note { order: 5; margin-top: 12px; }
+}
 
 /* words rise 0.32em, 60ms apart */
 .word { display: inline-block; animation: word 0.48s var(--rise) both; animation-delay: calc(var(--i) * 60ms); }

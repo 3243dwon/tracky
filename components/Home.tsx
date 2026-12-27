@@ -88,7 +88,7 @@ export default function Home({
 
   return (
     <>
-      <div className="head hero">
+      <div className="head hero first">
         {nav}
         <div className="finding">
           <BigLine text={line} />

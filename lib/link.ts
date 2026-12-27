@@ -60,8 +60,13 @@ function near(plate: Plate, t: number) {
   return null;
 }
 
-/** Packs a pretend swing. Null when part of it was never seen. */
+/** Lengths, in seconds, that a link can carry and a swing can have. The writer and the reader share it. */
+const likely = (back: number, down: number, on: number) => back >= 0.15 && back <= MAX_S && down >= 0.04 && down <= 2 && on >= 0.05 && on <= MAX_S;
+
+/** Packs a pretend swing. Null when part of it was never seen, or it is no swing. */
 export function pack(plate: Plate, t: Marks, rough: boolean): string | null {
+  const steps = [t.top - t.address, t.impact - t.top, t.finish - t.impact].map((s) => Math.round((s / MAX_S) * 4095) * (MAX_S / 4095));
+  if (!likely(steps[0], steps[1], steps[2])) return null;
   const bodies = knots(t, BODY_CUTS).map((x) => near(plate, x)?.body);
   const lines = knots(t, CLUB_CUTS).map((x) => near(plate, x)?.line);
   if (bodies.some((b) => !b) || lines.some((l) => !l)) return null;
@@ -105,7 +110,7 @@ export function unpack(code: string | null | undefined): Drawn | null {
   r.take(2);
   if (bytes.length !== sizeOf(legs)) return null;
   const [back, down, on] = [0, 0, 0].map(() => r.takeIn(0, MAX_S, 12));
-  if (back < 0.15 || down < 0.04 || down > 2 || on < 0.05) return null;
+  if (!likely(back, down, on)) return null;
   const times: Marks = { address: 0, top: back, impact: back + down, finish: back + down + on };
 
   const clubT = knots(times, CLUB_CUTS);
@@ -155,13 +160,21 @@ export function flip({ plate, ...rest }: Drawn): Drawn {
 export const sideOf = (plate: Plate, top: number) => Math.sign((plate.at(top)?.body.hands[0] ?? 0) - (plate.at(plate.start)?.body.hands[0] ?? 0)) || 1;
 
 /** How one swing went next to another: the rhythm first, then how long it took to reach the ball. */
-export function against(mine: { ratio: number; toBall: number }, theirs: { ratio: number; toBall: number }): { en: string; zh: string } {
-  const gap = mine.ratio - theirs.ratio;
+export function against(mine: Times, theirs: Times): { en: string; zh: string } {
+  const gap = mine.back / mine.down - theirs.back / theirs.down;
   // Two readings can each be a couple of tenths out, so less than this is no difference.
-  if (gap < -0.35) return { en: "Shorter going back.", zh: "你上杆更短。" };
-  if (gap > 0.35) return { en: "Longer going back.", zh: "你上杆更长。" };
-  const pace = mine.toBall / theirs.toBall;
+  if (Math.abs(gap) > 0.35) {
+    // A ratio has two halves. Name the one that made the difference.
+    const back = Math.abs(Math.log(mine.back / theirs.back)) >= Math.abs(Math.log(mine.down / theirs.down));
+    if (gap < 0) return back ? { en: "Shorter going back.", zh: "你上杆更短。" } : { en: "Slower coming down.", zh: "你下杆更慢。" };
+    return back ? { en: "Longer going back.", zh: "你上杆更长。" } : { en: "Quicker coming down.", zh: "你下杆更快。" };
+  }
+  const pace = (mine.back + mine.down) / (theirs.back + theirs.down);
   if (pace < 0.88) return { en: "Same rhythm, quicker.", zh: "节奏一样，你更快。" };
   if (pace > 1.14) return { en: "Same rhythm, slower.", zh: "节奏一样，你更慢。" };
   return { en: "In step.", zh: "完全合拍。" };
 }
+
+/** Seconds going back and coming down. */
+export type Times = { back: number; down: number };
+export const timesOf = ({ address, top, impact }: Marks): Times => ({ back: top - address, down: impact - top });

@@ -66,7 +66,7 @@ export function Mini({ analysis, track, club }: { analysis: Analysis; track: Tra
 export type Mark = "tempo" | "sway" | "lift";
 
 /** The two moments, between setting up and the strike, when the head was furthest apart one way. */
-function extremes(plate: PlateData, impact: number, axis: 0 | 1) {
+export function extremes(plate: PlateData, impact: number, axis: 0 | 1) {
   const seen = plate.flashes.flatMap(({ t }) => {
     const b = t <= impact ? plate.at(t)?.body : null;
     return b ? [{ t, b }] : [];
@@ -102,6 +102,7 @@ export default function Plate({
   note,
   rival,
   show,
+  onMove,
 }: {
   analysis: Analysis;
   track: Track;
@@ -109,20 +110,22 @@ export default function Plate({
   note?: React.ReactNode;
   rival?: Drawn | null;
   show?: Mark | null;
+  onMove?: () => void;
 }) {
   // A weak club trace would draw a shaft that wasn't there.
   const path = club === "pretend" ? club : club && club.coveragePct >= 45 && club.quality >= 0.4 ? club.path : null;
   const plate = useMemo(() => makePlate(analysis, track, path), [analysis, track, path]);
-  return plate && <Sheet plate={plate} times={analysis.times} note={note} rival={rival} show={show} />;
+  return plate && <Sheet plate={plate} times={analysis.times} note={note} rival={rival} show={show} onMove={onMove} />;
 }
 
 /**
  * A swing, drawn. It plays through once at real speed, then stays put under a slider. With reduced
  * motion it is simply the finished picture. A rival's swing goes behind it, pale, and both set off
  * together, so whoever is quicker is seen to be. Moving over the picture, or dragging a finger
- * across it, holds the moment under the pointer. `show` draws one of the numbers on the body.
+ * across it, holds the moment under the pointer. `show` draws one of the numbers on the body;
+ * pressing play or moving the slider calls `onMove`, so that whoever showed it can let go.
  */
-export function Sheet({ plate, times, note, rival, show }: { plate: PlateData; times: Marks; note?: React.ReactNode; rival?: Drawn | null; show?: Mark | null }) {
+export function Sheet({ plate, times, note, rival, show, onMove }: { plate: PlateData; times: Marks; note?: React.ReactNode; rival?: Drawn | null; show?: Mark | null; onMove?: () => void }) {
   const { t: tr, bi } = useLang();
   const { address, impact } = times;
   const [now, setNow] = useState(impact);
@@ -265,7 +268,7 @@ export function Sheet({ plate, times, note, rival, show }: { plate: PlateData; t
           </>
         ) : following ? (
           <>
-            <b>{tr(`Hands at ${share}% of their top speed,`, `手速是最快时的 ${share}%，`)}</b>{" "}
+            <b>{tr(`Hands at ${share}% of top speed,`, `手速是最快时的 ${share}%，`)}</b>{" "}
             {Math.abs(gap) < 0.012
               ? tr("at the strike", "触球一刻")
               : gap < 0
@@ -275,14 +278,18 @@ export function Sheet({ plate, times, note, rival, show }: { plate: PlateData; t
         ) : (
           <>
             <span className="mouse">{tr("Move over the swing to hold any moment.", "把鼠标移到图上，定住任意一刻。")}</span>
-            <span className="finger">{tr("Slide a finger across the swing to hold any moment.", "手指在图上横向滑动，定住任意一刻。")}</span>
+            <span className="finger">{tr("Slide a finger across to hold any moment.", "手指在图上横向滑动，定住任意一刻。")}</span>
           </>
         )}
       </p>
       <div className="scrub">
         <button
           className="iconbtn"
-          onClick={() => (playing ? stop() : play(0.25))}
+          onClick={() => {
+            onMove?.();
+            if (playing) stop();
+            else play(0.25);
+          }}
           aria-label={playing ? tr("Pause", "暂停") : tr("Play slowly", "慢放")}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -299,6 +306,7 @@ export function Sheet({ plate, times, note, rival, show }: { plate: PlateData; t
             aria-label={tr("Position in the swing", "挥杆进度")}
             aria-valuetext={tr(`${(now - address).toFixed(2)}s, hands at ${share}% of their top speed`, `${(now - address).toFixed(2)} 秒，手速是最快时的 ${share}%`)}
             onChange={(e) => {
+              onMove?.();
               stop();
               setHeld(true);
               setNow(Number(e.target.value));

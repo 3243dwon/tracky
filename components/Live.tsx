@@ -5,7 +5,7 @@ import type { LM } from "@/lib/analysis";
 import { gradeTempo } from "@/lib/grade";
 import { BiError, toBi, type Bi } from "@/lib/lang";
 import { Catcher, ROUGH_FPS, type Caught, type Cue } from "@/lib/live";
-import { against, flip, pack, sideOf, type Drawn } from "@/lib/link";
+import { against, flip, pack, sideOf, timesOf, type Drawn } from "@/lib/link";
 import { around, bodyAt, legsSeen, makePlate, pretendClub, stance, type Body, type P, type Plate as PlateData, type Stance } from "@/lib/plate";
 import { createLandmarker, pickGolfer, type Landmarker } from "@/lib/pose";
 import { drawPoster, givePoster } from "@/lib/poster";
@@ -65,11 +65,17 @@ function verdict(r: number): Bi {
   return { en: `${g.en.charAt(0).toUpperCase()}${g.en.slice(1)}.`, zh: `节奏${g.zh}。` };
 }
 
+/** Said in place of a result when part of the swing was out of sight. */
+const MISSED = {
+  big: { en: "Lost you mid-swing.", zh: "挥到一半跟丢了。" },
+  small: { en: "Your hands went out of sight for a moment, so any tempo would be a guess. Swing again, with more light or a plainer background.", zh: "有一瞬间没看到你的手，算出来的节奏只会是猜的。请再挥一次，光线亮一些、背景干净一些会更好。" },
+};
+
 /** How long a result stays up before the next instruction may replace it. */
 const SHOW_MS = 4000;
 
 const toBall = (s: Caught) => s.analysis.times.impact - s.analysis.times.address;
-const beside = (s: Caught, rival: Drawn) => against({ ratio: ratio(s), toBall: toBall(s) }, { ratio: rival.ratio, toBall: rival.times.impact });
+const beside = (s: Caught, rival: Drawn) => against(timesOf(s.analysis.times), timesOf(rival.times));
 const ratio = (s: Caught) => s.analysis.metrics.tempoRatio;
 
 async function openCamera(): Promise<MediaStream> {
@@ -104,6 +110,7 @@ export default function Live({ nav, rival, shots, setShots, onPick, onSample, on
   const [scene, setScene] = useState<Scene | null>(null);
   const [hung, setHung] = useState<Hung | null>(null);
   const [fresh, setFresh] = useState(false); // the last result is still being shown
+  const [missed, setMissed] = useState(false); // the last swing could not be timed
   const [open, setOpen] = useState<number | null>(null);
 
   useEffect(() => {
@@ -116,6 +123,7 @@ export default function Live({ nav, rival, shots, setShots, onPick, onSample, on
     setLoad(0);
     setScene(null);
     setHung(null);
+    setMissed(false);
 
     const start = async () => {
       const el = video.current!;
@@ -194,13 +202,20 @@ export default function Live({ nav, rival, shots, setShots, onPick, onSample, on
           const shot = { ...got.caught, id: Date.now() };
           setShots((l) => [...l, shot].slice(-8));
           setFresh(true);
+          setMissed(false);
           const { track, analysis } = got.caught;
           const plate = makePlate(analysis, track, "pretend");
           if (plate) setHung({ plate, body: plate.at(analysis.times.impact)?.body ?? null, x: where ? aside(where, shape.width) : 0, top: analysis.times.top });
           trail = [];
           shown = now;
+        } else if (got.missed) {
+          setMissed(true);
+          setFresh(false);
+          trail = [];
+          shown = now;
         } else if (shown && now - shown > SHOW_MS && (got.cue === "swing" || now - shown > 2 * SHOW_MS)) {
           setFresh(false);
+          setMissed(false);
           shown = 0;
         }
         if (got.cue !== said) setCue((said = got.cue));
@@ -217,6 +232,7 @@ export default function Live({ nav, rival, shots, setShots, onPick, onSample, on
           if (!trail.length) {
             setHung(null);
             setFresh(false); // already on the next one
+            setMissed(false);
             shown = 0;
           }
           trail.push(d(pretendClub(body)));
@@ -376,7 +392,7 @@ export default function Live({ nav, rival, shots, setShots, onPick, onSample, on
   }
 
   const theirs = hung ? facing(rival, hung.plate, hung.top) : rival;
-  const say = fresh && last ? words(last) : CUE[cue];
+  const say = fresh && last ? words(last) : missed ? MISSED : CUE[cue];
   return (
     <div className="head live">
       {nav}

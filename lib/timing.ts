@@ -110,3 +110,20 @@ export function placeTurns(
   const address = from ? takeaway(hands, from, rough.top, down, tall) : hands[rough.address].t;
   return { address: Math.min(address, top), top, impact };
 }
+
+/**
+ * Whether the hands were out of sight in a part the timing hangs on: setting off, or anywhere from
+ * the top to the strike. A long hole there moves the moment itself, and the tempo with it. The
+ * middle of the backswing times nothing, so a hole there does no harm.
+ */
+export function blind(hands: Hand[], { address, top, impact }: Turns): boolean {
+  const seen = hands.filter(known).map((h) => h.t);
+  const steps = hands.slice(1).map((h, i) => h.t - hands[i].t).sort((a, b) => a - b);
+  const step = steps[steps.length >> 1] ?? 0;
+  const long = Math.max(1.9 * step, 0.25 * (impact - top));
+  const matters = [
+    [address - 1.5 * step, address + 0.35 * (top - address)],
+    [top - 0.25 * (impact - top) - step, impact + 1.5 * step],
+  ];
+  return seen.slice(1).some((b, i) => b - seen[i] > long && matters.some(([from, to]) => b > from && seen[i] < to));
+}

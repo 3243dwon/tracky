@@ -3,7 +3,7 @@
 // All math runs on normalized MediaPipe Pose landmarks (x,y in 0..1).
 
 import { gradeTempo } from "./grade";
-import { placeTurns, type Turns } from "./timing";
+import { blind, placeTurns, type Turns } from "./timing";
 
 export type LM = { x: number; y: number; z?: number; visibility?: number };
 export type Frame = LM[] | null;
@@ -524,14 +524,17 @@ export function squared(frames: Frame[], aspect: number): Frame[] {
   return frames.map((f) => f && f.map((p) => ({ ...p, x: p.x * aspect, ...(p.z === undefined ? null : { z: p.z * aspect }) })));
 }
 
-/** The key frames, moved off standing still and refined against the raw hands. */
-function findTurns(frames: Frame[], ts: number[]): { phases: Phases; times: Turns } {
-  const rough = detectPhases(frames);
-  const hands = frames.map((f, i) => ({
+const handsOf = (frames: Frame[], ts: number[]) =>
+  frames.map((f, i) => ({
     t: ts[i],
     x: f ? (f[L_WRIST].x + f[R_WRIST].x) / 2 : NaN,
     y: f ? (f[L_WRIST].y + f[R_WRIST].y) / 2 : NaN,
   }));
+
+/** The key frames, moved off standing still and refined against the raw hands. */
+function findTurns(frames: Frame[], ts: number[]): { phases: Phases; times: Turns } {
+  const rough = detectPhases(frames);
+  const hands = handsOf(frames, ts);
   // Five-frame smoothing rounds a fast turn off to one side; the real one is a frame or two away.
   const around = (i: number, sign: number) => {
     let best = i;
@@ -554,6 +557,8 @@ export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect
   const det = frames.filter(Boolean).length;
   const ts = times && times.length === frames.length ? times : frames.map((_, i) => i / fps);
   const { phases, times: at } = found ?? findTurns(frames, ts);
+  const quality = swingQuality(frames, phases, fps);
+  if (quality.ok && blind(handsOf(frames, ts), at)) quality.confidence = "low";
   const metrics = computeMetrics(frames, phases, fps);
   // Timed by the clock, between frames, and not by counting frames.
   metrics.backswingS = at.top - at.address;
@@ -575,7 +580,7 @@ export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect
     speed,
     sequence,
     xfactor,
-    quality: swingQuality(frames, phases, fps),
+    quality,
     square: true,
   };
 }

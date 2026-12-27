@@ -184,6 +184,10 @@ export default function Results({
           track={cur.extraction}
           club={club}
           show={over ?? pin}
+          onMove={() => {
+            setOver(null);
+            setPin(null);
+          }}
           note={cur.demo ? t("This swing is made up.", "这一杆是编出来的。") : undefined}
         />
       </div>

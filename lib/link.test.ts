@@ -59,13 +59,27 @@ describe("a swing in a link", () => {
   });
 });
 
+it("never writes a link that its own reader turns away", () => {
+  const { a, plate } = swing(0);
+  for (const on of [0.01, 0.038, 0.049, 0.0495, 0.05, 0.051, 0.1]) {
+    const code = pack(plate, { ...a.times, finish: a.times.impact + on }, false);
+    expect(code === null || unpack(code) !== null).toBe(true);
+  }
+});
+
 describe("against", () => {
-  const say = (ratio: number, toBall: number) => against({ ratio, toBall }, { ratio: 3, toBall: 1.2 }).en;
+  const split = (ratio: number, toBall: number) => ({ back: (toBall * ratio) / (ratio + 1), down: toBall / (ratio + 1) });
+  const say = (ratio: number, toBall: number) => against(split(ratio, toBall), split(3, 1.2)).en;
   it("calls a difference only when it is bigger than the reading's own error", () => {
     expect(say(3.2, 1.2)).toBe("In step.");
     expect(say(2.8, 0.9)).toBe("Same rhythm, quicker.");
     expect(say(2.8, 1.6)).toBe("Same rhythm, slower.");
-    expect(say(2.2, 1.2)).toBe("Shorter going back.");
-    expect(say(3.8, 1.2)).toBe("Longer going back.");
+  });
+  it("names the half of the swing that differed", () => {
+    const them = { back: 0.9, down: 0.3 };
+    expect(against({ back: 0.6, down: 0.3 }, them).en).toBe("Shorter going back.");
+    expect(against({ back: 1.2, down: 0.3 }, them).en).toBe("Longer going back.");
+    expect(against({ back: 0.8, down: 0.2 }, them).en).toBe("Quicker coming down.");
+    expect(against({ back: 0.95, down: 0.42 }, them).en).toBe("Slower coming down.");
   });
 });

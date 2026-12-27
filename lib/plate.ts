@@ -318,7 +318,9 @@ export function nearest(plate: Plate, [x, y]: P, now: number): number {
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
     // Carried on past the tip, so the empty paper outside the fan still belongs to a line.
     const u = Math.min(2, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-    const cost = Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy) + 0.35 * Math.abs(t - now);
+    const off = Math.abs(t - now);
+    // Never worth more than a finger's width, or a line under the pointer could lose to one that isn't.
+    const cost = Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy) + (0.03 * off) / (off + 0.1);
     if (cost < best.cost) best = { t, cost };
   }
   return best.t;

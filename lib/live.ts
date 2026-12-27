@@ -3,11 +3,13 @@
 // hands go up, come down and carry on through, that was a swing.
 import { analyzeSwing, L_HIP, L_SH, L_WRIST, R_HIP, R_SH, R_WRIST, type Analysis, type Frame, type LM } from "./analysis";
 import { stance, type Track } from "./plate";
-import { placeTurns } from "./timing";
+import { blind, placeTurns } from "./timing";
 
 /** What the person has to do next. */
 export type Cue = "enter" | "back" | "grip" | "still" | "swing" | "swinging";
 export type Shape = { width: number; height: number };
+/** `missed` is a swing whose timing fell in a moment the tracker lost. */
+export type Seen = { cue: Cue; caught?: Caught; missed?: boolean };
 export type Caught = { analysis: Analysis; track: Track; fps: number };
 
 const KEEP = 8; // seconds of track held
@@ -32,6 +34,7 @@ export class Catcher {
   private lowT = 0;
   private lowY = -Infinity;
   private down = false;
+  private downT = 0;
 
   constructor(private shape: Shape) {}
 
@@ -48,7 +51,7 @@ export class Catcher {
     this.down = false;
   }
 
-  push(f: Frame, t: number): { cue: Cue; caught?: Caught } {
+  push(f: Frame, t: number): Seen {
     const { width, height } = this.shape;
     const x = f ? ((f[L_WRIST].x + f[R_WRIST].x) / 2) * width : NaN;
     const y = f ? ((f[L_WRIST].y + f[R_WRIST].y) / 2) * height : NaN;
@@ -94,7 +97,7 @@ export class Catcher {
     return { cue: "swing" };
   }
 
-  private follow(t: number, y: number): { cue: Cue; caught?: Caught } {
+  private follow(t: number, y: number): Seen {
     const { y: y0, tall } = this.set!;
     const up = (v: number) => (y0 - v) / tall;
     const went = t - this.left;
@@ -102,9 +105,13 @@ export class Catcher {
       if (!this.down) {
         this.topY = Math.min(this.topY, y);
         const rise = up(this.topY);
-        if (rise >= UP && up(y) < rise * 0.45) this.down = true;
+        if (rise >= UP && up(y) < rise * 0.45) {
+          this.down = true;
+          this.downT = t;
+        }
       }
-      if (this.down && y >= this.lowY) {
+      // Standing still at the bottom must not count as still going down.
+      if (this.down && y > this.lowY + 0.002 * tall) {
         this.lowY = y;
         this.lowT = t;
       }
@@ -130,9 +137,10 @@ export class Catcher {
     const after = this.down ? t - this.lowT : 0;
     const last = this.past.filter((s) => s.f && s.t > t - 0.15);
     const slow = last.length > 1 && Math.hypot(last[0].x - last.at(-1)!.x, last[0].y - last.at(-1)!.y) / tall < 0.03;
-    if (!this.down || !((up(y) > 0.15 && after > 0.2 && slow) || after > 0.9)) return { cue: "swinging" };
+    if (!this.down || !((up(y) > 0.15 && after > 0.2 && slow) || after > 0.9 || t - this.downT > 2)) return { cue: "swinging" };
     const caught = this.read();
     this.rest();
+    if (caught === "missed") return { cue: "still", missed: true };
     return caught ? { cue: "still", caught } : { cue: "still" };
   }
 
@@ -150,7 +158,7 @@ export class Catcher {
     return back * through < 0 && Math.min(Math.abs(back), Math.abs(through)) > 0.07 && apart[apart.length >> 1] < 0.2;
   }
 
-  private read(): Caught | null {
+  private read(): Caught | "missed" | null {
     const cut = this.past.filter((s) => s.t >= this.left - 0.4);
     const seen = cut.flatMap((s, i) => (s.f ? [i] : []));
     const between = (a: number, b: number) => seen.filter((i) => cut[i].t >= a && cut[i].t <= b);
@@ -173,6 +181,8 @@ export class Catcher {
     const back = at.top - at.address;
     const down = at.impact - at.top;
     if (back < 0.2 || down < 0.05 || down > 1.5) return null;
+    // It was a swing, but part of the timing happened out of sight. Better none than a wrong one.
+    if (blind(cut, at)) return "missed";
     const analysis = analyzeSwing(track.frames, fps, times, this.shape.width / this.shape.height, { phases, times: at });
     return { analysis, track, fps };
   }
