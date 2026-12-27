@@ -183,6 +183,7 @@ export default function Results({
           analysis={a}
           track={cur.extraction}
           club={club}
+          sample={cur.demo}
           show={over ?? pin}
           onMove={() => {
             setOver(null);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoAnalyses, demoBody } from "./demo";
-import { handPace, makePlate, nearest } from "./plate";
+import { handPace, makePlate, trace } from "./plate";
 
 const a = demoAnalyses()[0];
 const b = demoBody(0, 60);
@@ -25,6 +25,21 @@ describe("makePlate", () => {
     expect(gap("down")).toBeGreaterThan(2 * gap("back"));
   });
 
+  it("marks the shaft on the way down only, shrinking to nothing at the ball", () => {
+    const long = trace(plate).map(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]));
+    expect(long.length).toBeGreaterThan(8);
+    expect(long.length).toBeLessThanOrEqual(plate.flashes.filter((f) => f.part === "down").length);
+    expect(long[0]).toBeGreaterThan(0.08);
+    expect(long.at(-1)!).toBeLessThan(0.03);
+    expect(trace(makePlate(a, track, null)!)).toEqual([]);
+  });
+
+  it("keeps the sample's toes on the ground as the back heel rises", () => {
+    const feet = (t: number) => plate.at(t)!.body.feet!;
+    for (const { t } of plate.flashes) feet(t).forEach(([, toe], i) => expect(toe[1]).toBeCloseTo(feet(a.times.address)[i][1][1], 2));
+    expect(feet(a.times.finish)[1][0][1]).toBeLessThan(feet(a.times.address)[1][0][1] - 0.04);
+  });
+
   it("draws the arms when the club could not be traced", () => {
     expect(makePlate(a, track, null)!.of).toBe("arms");
   });
@@ -33,24 +48,6 @@ describe("makePlate", () => {
     const holes = { ...track, frames: track.frames.map((f, i) => (i > 40 && i < 70 ? null : f)) };
     expect(makePlate(a, holes, null)!.at(0.92)).toBeNull();
     expect(makePlate(a, { ...track, frames: track.frames.map(() => null) }, null)).toBeNull();
-  });
-
-  it("finds the moment under a pointer, and stays on the way down when a line from the way back is as near", () => {
-    for (const f of plate.flashes.filter((_, i) => i % 7 === 0)) {
-      const [a, b] = f.line;
-      const p: [number, number] = [(a[0] + 3 * b[0]) / 4, (a[1] + 3 * b[1]) / 4];
-      expect(Math.abs(nearest(plate, p, f.t) - f.t)).toBeLessThan(0.02);
-    }
-  });
-
-  it("takes the line under the pointer, however far off in time it is", () => {
-    for (const f of plate.flashes.filter((_, i) => i % 7 === 0)) {
-      const tip = f.line[1];
-      const t = nearest(plate, tip, f.t > 1.1 ? plate.start : plate.end);
-      const got = plate.flashes.find((g) => g.t === t)!.line;
-      const [dx, dy] = [got[1][0] - got[0][0], got[1][1] - got[0][1]];
-      expect(Math.abs((tip[0] - got[0][0]) * dy - (tip[1] - got[0][1]) * dx) / Math.hypot(dx, dy)).toBeLessThan(0.031);
-    }
   });
 
   it("puts the hands at their fastest on the way down, and nearly still at the top", () => {

@@ -5,7 +5,7 @@ import { L_ANK, L_HIP, L_SH, L_WRIST, NOSE, R_ANK, R_HIP, R_SH, R_WRIST, type An
 
 export type P = [number, number];
 /** A body in units of its own height: feet at y = 0, up is negative. */
-export type Body = { head: P; torso: P[]; limbs: P[][]; arms: P[][]; hands: P; /** legs the camera never saw, drawn pale */ guess?: P[][] };
+export type Body = { head: P; /** ankle to toe, where the toes were seen */ feet?: P[][]; torso: P[]; limbs: P[][]; arms: P[][]; hands: P; /** legs the camera never saw, drawn pale */ guess?: P[][] };
 export type Part = "back" | "down" | "through";
 export type Flash = { t: number; part: Part; line: [P, P] };
 export type Plate = {
@@ -205,10 +205,19 @@ export function glide(ts: number[], rows: number[][]): (t: number) => number[] {
   };
 }
 
+// Toe positions are optional. Compact links only contain ankles.
+function feet(f: LM[], g: LM[], pt: (p: LM) => P, k: number): P[][] | undefined {
+  const both = [L_ANK, R_ANK].map((ankle) => [ankle, ankle + 4].map((n) => mix(pt(f[n]), pt(g[n]), k)));
+  const sure = [L_ANK + 4, R_ANK + 4].every((n) => (f[n].visibility ?? 1) > 0.4 && (g[n].visibility ?? 1) > 0.4);
+  return sure && both.every(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.16) ? both : undefined;
+}
+
 /** One tracked frame as a figure standing at `s`. */
 export function bodyAt(f: LM[], width: number, height: number, s: Stance): Body {
-  const at = (n: number): P => [(f[n].x * width - s.midX) / s.tall, (f[n].y * height - s.footY) / s.tall];
-  return toBody(Object.fromEntries(USED.map((n) => [n, at(n)])), s.legs);
+  const pt = (p: LM): P => [(p.x * width - s.midX) / s.tall, (p.y * height - s.footY) / s.tall];
+  const body = toBody(Object.fromEntries(USED.map((n) => [n, pt(f[n])])), s.legs);
+  if (s.legs) body.feet = feet(f, f, pt, 0);
+  return body;
 }
 
 export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number } | null)[] | "pretend" | null): Plate | null {
@@ -221,7 +230,8 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
   if (seen.length < 4) return null;
 
   const legs = seen.filter((i) => legsSeen(frames[i]!)).length > seen.length / 2;
-  const { footY, midX, tall } = stance(frames[seen[0]]!, width, height, legs);
+  const anchor = legs ? seen.find((i) => legsSeen(frames[i]!))! : seen[0];
+  const { footY, midX, tall } = stance(frames[anchor]!, width, height, legs);
   if (!(tall > 0)) return null;
   const pt = (p: { x: number; y: number }): P => [(p.x * width - midX) / tall, (p.y * height - footY) / tall];
 
@@ -253,6 +263,7 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
     // Both hands belong on the pretend club, whichever of them the camera lost for a moment.
     if (swung) p[L_WRIST] = p[R_WRIST] = swung(t)[0];
     const body = toBody(p, legs);
+    if (legs) body.feet = feet(f, g, pt, k);
     let line: [P, P] | null = null;
     if (swung) line = swung(t);
     else if (!useClub) line = [mid(p[L_SH], p[R_SH]), hands];
@@ -286,11 +297,11 @@ export function develop(at: Plate["at"], { address, top, impact, finish }: Marks
   const pts: P[] = [...flashes, ...(strike ? [strike] : [])].flatMap((f) => f.line);
   for (const t of stood) {
     const b = at(t)!.body;
-    pts.push([b.head[0], b.head[1] - 0.08], ...b.limbs.flat(), ...(b.guess ?? []).flat(), ...b.arms.flat());
+    pts.push([b.head[0], b.head[1] - 0.08], ...b.limbs.flat(), ...(b.feet ?? []).flat(), ...(b.guess ?? []).flat(), ...b.arms.flat());
   }
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
-  const pad = 0.04;
+  const pad = 0.065;
   const x = Math.min(...xs) - pad;
   const y = Math.min(...ys) - pad;
   return {
@@ -311,19 +322,22 @@ export function around(a: Plate["box"], b?: Plate["box"] | null): Plate["box"] {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 }
 
-/** The moment nearest a point on the picture. Lines from the way back and the way down cross, so the one closer in time to where you already are wins a near tie. */
-export function nearest(plate: Plate, [x, y]: P, now: number): number {
-  let best = { t: now, cost: Infinity };
-  for (const { t, line: [a, b] } of plate.flashes) {
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    // Carried on past the tip, so the empty paper outside the fan still belongs to a line.
-    const u = Math.min(2, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-    const off = Math.abs(t - now);
-    // Never worth more than a finger's width, or a line under the pointer could lose to one that isn't.
-    const cost = Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy) + (0.03 * off) / (off + 0.1);
-    if (cost < best.cost) best = { t, cost };
-  }
-  return best.t;
+/**
+ * A short mark along the shaft for every moment of the downswing, shrinking away as the club nears
+ * the ball. They show which way the club was pointing without joining moments that were never seen.
+ */
+export function trace(plate: Plate): [P, P][] {
+  if (plate.of === "arms") return [];
+  const strike = plate.strike?.t ?? plate.end;
+  let last: P | null = null;
+  return plate.flashes
+    .filter(({ part, line: [, tip] }) => {
+      // At the top the club hardly moves, and a mark for each moment would be a smudge.
+      if (part !== "down" || (last && Math.hypot(tip[0] - last[0], tip[1] - last[1]) < 0.05)) return false;
+      last = tip;
+      return true;
+    })
+    .map(({ t, line: [grip, tip] }) => [tip, mix(tip, grip, 0.22 * Math.max(0, Math.min(1, (strike - t) / 0.085)))]);
 }
 
 /** How fast the hands are going at each moment, as a share of their fastest. */

@@ -140,6 +140,7 @@ export function flip({ plate, ...rest }: Drawn): Drawn {
     limbs: b.limbs.map((l) => l.map(m)),
     arms: b.arms.map((l) => l.map(m)),
     guess: b.guess?.map((l) => l.map(m)),
+    feet: b.feet?.map((l) => l.map(m)),
   });
   return {
     ...rest,

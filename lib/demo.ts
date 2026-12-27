@@ -83,7 +83,7 @@ const KEYS = {
   chest: [0, 30, 62, 94, 86, 56, 20, -18, -46, -72, -98, -118], // turn away from the target
   hips: [0, 10, 26, 46, 38, 12, -14, -36, -54, -68, -84, -98],
   across: [0, -1, -2, -1, 3, 7, 10, 12, 13, 15, 17, 18], // the hips, along the target line
-  up: [0, 0, -1, -1, -3, -3, -1, 1, 3, 4, 5, 5],
+  up: [0, 0, -1, -1, -4, -5, -4, -3, 0, 3, 5, 5],
   bend: [30, 30, 30, 29, 31, 32, 31, 28, 24, 18, 9, 2], // the spine, towards the ball
   lean: [4, 4, 3, 2, 5, 9, 12, 14, 14, 12, 8, 4], // the spine, away from the target
   heel: [0, 0, 0, 0, 0, 1, 3, 6, 9, 12, 15, 16],
@@ -111,7 +111,7 @@ function between(a: V, b: V, l1: number, l2: number, pole: V): V {
 function golfer(t: number) {
   const k = (name: keyof typeof KEYS) => curve(KEYS[name], t);
   const [bend, lean, heel, arm] = [rad(k("bend")), rad(k("lean")), k("heel"), k("arm")];
-  const seat: V = [k("across"), 93 + k("up"), -6];
+  const seat: V = [k("across"), 91 + k("up"), -6];
   const spine = unit([-Math.sin(lean), Math.cos(lean) * Math.cos(bend), Math.sin(bend)]);
   const chest = go(seat, spine, 48);
   const square = unit(go([1, 0, 0], spine, -spine[0]));
@@ -130,14 +130,14 @@ function golfer(t: number) {
 
   // The elbows point down, except at the ball, where they point at the camera and hardly show.
   const low = Math.min(1, Math.abs(arm) / 60);
-  const [la, ra]: V[] = [[21, 7, 0], [-21 + heel * 0.35, 7 + heel, heel * 0.4]];
+  const [la, ra]: V[] = [[25, 7, 0], [-27 + heel * 0.35, 7 + heel, heel * 0.4]];
   return {
     head: go(go(chest, unit([spine[0], spine[1], spine[2] * 0.8]), 25), [0, 0, 3]),
     ls, rs, lh, rh, la, ra, hand, tip,
     le: between(ls, hand, 30, 28, [0.3, -low, 1.1 - low]),
     re: between(rs, hand, 30, 28, [-0.3 * low, -low, 1.2 - low]),
-    lk: between(lh, la, 43, 43, [0.25, 0, 1]),
-    rk: between(rh, ra, 43, 43, [heel * 0.03, 0, 1]),
+    lk: between(lh, la, 43, 43, [0.5, 0, 1]),
+    rk: between(rh, ra, 43, 43, [heel * 0.05 - 0.4, 0, 1]),
   };
 }
 
@@ -191,8 +191,10 @@ export function demoBody(k: number, fps = 30): { frames: Frame[]; width: number;
     put([24], g.rh);
     put([25], g.lk);
     put([26], g.rk);
-    put([27, 29, 31], g.la);
-    put([28, 30, 32], g.ra);
+    put([27, 29], g.la);
+    put([28, 30], g.ra);
+    put([31], [37, 3, 12]); // the toes never leave the ground
+    put([32], [-37, 3, 14]);
     // The club goes with the hands, whole.
     const slid = seen(g.hand)[0] - g.hand[0];
     path.push({ ...norm(g.tip[0] + slid, g.tip[1]), conf: 1 });

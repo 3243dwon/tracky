@@ -31,7 +31,7 @@ export default function Shift({ analysis: a, track, club }: { analysis: Analysis
       <Figure body={from} className="ghost" />
       <Figure body={to} />
       <path className="plumb" d={`M${x0} ${top}V0.03M${x1} ${top}V0.03`} />
-      <path className="strike" d={`M${x1} ${top}H${x0}`} />
+      <path className="measure" d={`M${x1} ${top}H${x0}`} />
       <text x={Math.max(x0, x1) + 0.03} y={top + 0.015}>
         {pct}%
       </text>

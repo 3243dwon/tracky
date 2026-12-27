@@ -108,39 +108,35 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
 .word { display: inline-block; animation: word 0.48s var(--rise) both; animation-delay: calc(var(--i) * 60ms); }
 @keyframes word { from { opacity: 0; transform: translateY(0.32em); } }
 
-/* the swing as one photograph: a line for every flash, the body on top, the strike in orange */
+/* A light trail of tip positions behind one solid, articulated golfer. */
 .plate { padding-top: 24px; }
-.plate > svg { width: 100%; max-height: min(max(62svh, 380px), 720px); overflow: visible; }
+.plate > svg { width: 100%; max-height: min(max(62svh, 380px), 720px); overflow: visible; touch-action: pan-y; cursor: ew-resize; user-select: none; }
 .plate > svg path, .shift path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
 /* the golfer: solid shapes, each with a rim of ground */
 .body { --flesh: var(--ink); }
 .body.ghost { --flesh: #a9bbae; }
 .mirror .body.ghost { --flesh: #c3d1c6; }
-.theirs .body.ghost { --flesh: #bccabf; }
 .body .flesh.flesh { fill: var(--flesh); stroke: none; }
 .body .flesh.guess { fill: #a9bbae; }
 .body .cut.cut { fill: var(--ground); stroke: var(--ground); }
-.plate .fan path { stroke-width: 0.0055; }
-.plate .fan .back { stroke: #7f9788; }
-.plate .fan .down { stroke: var(--ink); }
-.plate .fan .through { stroke: #7f9788; }
-.plate > svg .shaft { stroke-width: 0.012; }
-.plate > svg .strike, .shift .strike { stroke: var(--mark); stroke-width: 0.016; }
-.plate > svg { touch-action: pan-y; cursor: crosshair; }
-.plate .wake path { stroke-width: 0.012; }
-/* what is under the pointer, in words; it keeps its line so that nothing jumps */
-.readout { min-height: 42px; margin-top: 12px; font-size: 14px; line-height: 21px; color: var(--quiet); }
-.readout b { color: var(--ink); }
-.readout .finger { display: none; }
-@media (hover: none) { .readout .finger { display: inline; } .readout .mouse { display: none; } }
-@media (min-width: 640px) { .readout { min-height: 21px; } }
-/* one number, drawn on the body: the lines step back for it */
-.plate .fan path { transition: opacity 0.2s var(--land); }
-.plate .show.sway .fan path, .plate .show.lift .fan path { opacity: 0.22; }
-.plate .show.tempo .fan .through { opacity: 0; }
-.plate .show.tempo .fan .down { stroke-width: 0.013; }
-.plate .show.tempo .strike { opacity: 0; }
+svg .orbit path { stroke: #819b8a; stroke-width: 0.004; }
+svg .orbit .down path:first-child { stroke-width: 0.005; opacity: 0.68; }
+svg .orbit .dots { stroke-width: 0.013; }
+svg .orbit .down path { stroke: var(--ink); }
+svg .orbit .down .dots { stroke-width: 0.018; }
+svg .club .cut { stroke: var(--ground); }
+svg .club path.iron, svg .club circle { fill: var(--ink); stroke: none; }
+svg .orbit circle.contact, svg .club path.iron.contact { fill: var(--mark); }
+/* a friend's swing, behind yours */
+svg .theirs { opacity: 0.48; }
+svg .theirs .orbit circle { fill: var(--quiet); }
+.plate .show.tempo .through { opacity: 0.16; }
+.plate .show.lift, .plate .show.sway { cursor: default; }
+.plate .measure, .shift .measure { stroke-width: 0.016; }
 .plate .plumb { stroke-width: 0.005; stroke-dasharray: 0.012 0.016; }
+.readout { min-height: 42px; margin-top: 12px; font-size: 14px; line-height: 21px; color: var(--quiet); }
+.readout b { color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (min-width: 640px) { .readout { min-height: 21px; } }
 .points { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 24px -12px 0; }
 .figbtn { scroll-margin-top: 12px; padding: 12px; border-radius: var(--r); text-align: start; transition: background-color 0.16s var(--land); }
 .figbtn .fig { border-top: 0; padding-top: 0; }
@@ -148,17 +144,27 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
 .figbtn .k { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .figbtn.on { background: var(--wash); }
 @media (max-width: 480px) { .points { gap: 0; margin-inline: -8px; } .figbtn { padding: 12px 8px; } .figbtn .v { font-size: 24px; } .figbtn .v small { display: block; } .figbtn { display: flex; } }
-.scrub { display: flex; gap: 16px; margin-top: 8px; }
-.rail { flex: 1; }
+.scrub { display: grid; grid-template-columns: 44px 1fr; column-gap: 16px; margin-top: 8px; }
+.scrub .speed { grid-area: 2 / 1; min-height: 44px; font-weight: 600; color: var(--ink); border-radius: 6px; }
+.scrub .speed:hover { background: var(--wash); }
+.scrub .rail { grid-area: 1 / 2 / 3 / 3; }
 .rail input { display: block; margin: 0; }
-/* the ends of the thumb's travel sit 12px in, so the stops do too */
-.stops { position: relative; height: 40px; margin-inline: 12px; font-size: 12px; line-height: 18px; }
-.stops > span { position: absolute; transform: translateX(-50%); text-align: center; white-space: nowrap; }
-.stops > .address { transform: translateX(-12px); text-align: start; }
-.stops > .finish { transform: translateX(calc(-100% + 12px)); text-align: end; }
-.stops > .late { transform: translateX(-88%); }
-.stops b, .stops span span { display: block; }
-.stops span span { color: var(--quiet); }
+.rail { position: relative; }
+.ticks { position: absolute; inset: 31px 12px auto; pointer-events: none; }
+.ticks i { position: absolute; height: 5px; width: 1px; background: var(--quiet); }
+.stops { position: relative; margin-inline: 12px; height: 44px; }
+.stops button { position: absolute; transform: translateX(-50%); }
+.stops button:first-child { transform: translateX(-12px); }
+.stops button:last-child { transform: translateX(calc(-100% + 12px)); }
+@media (max-width: 370px) {
+  .rail .stops { display: flex; justify-content: space-between; margin: 0; }
+  .rail .stops button { position: static; transform: none; }
+}
+.stops.compact { display: flex; justify-content: space-between; margin: 0; }
+.stops.compact button { position: static; transform: none; }
+.stops button { min-width: 44px; min-height: 44px; font-size: 12px; line-height: 18px; color: var(--ink); border-radius: 6px; padding: 4px; }
+.stops button:is(:hover,[aria-pressed=true]) { background: var(--wash); }
+.stops button span { display: block; color: var(--quiet); }
 .plate .note { margin-top: 12px; }
 @media (min-width: 960px) {
   .hero { display: grid; grid-template-columns: 5fr 7fr; column-gap: 48px; align-items: center; }
@@ -186,15 +192,12 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
 .mirror svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .mirror path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
 .mirror circle { fill: var(--ink); }
-.mirror .trail, .mirror .faint { stroke-width: 0.0055; }
-.mirror .faint { stroke: #7f9788; }
+.mirror .trail { stroke-width: 0.014; stroke: #819b8a; }
+.mirror .estimate { position: absolute; top: 0; right: 0; background: var(--ground); }
 .mirror .room { transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-/* a friend's swing, behind yours */
-.theirs.theirs > path { stroke: #bccabf; }
-.theirs .trail, .theirs .faint { stroke-width: 0.0055; }
 .finding .told { margin: 0; flex-basis: 100%; order: 1; }
+
 @media (prefers-reduced-motion: reduce) { .mirror .room { transition: none; } }
-.mirror .strike { stroke: var(--mark); stroke-width: 0.016; }
 @media (min-width: 960px) {
   .live { display: grid; grid-template-columns: 6fr 6fr; column-gap: 48px; grid-template-rows: auto 1fr auto; }
   .live > .finding { align-self: center; }
@@ -225,8 +228,9 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
 details.alone { margin-top: 24px; }
 .shot svg { width: 72px; height: 72px; }
 .shot path { fill: none; stroke: var(--ink); stroke-width: 0.009; stroke-linecap: round; }
-.shot .faint { stroke: #7f9788; }
-.shot .strike { stroke: var(--mark); stroke-width: 0.03; }
+.shot .orbit .dots { stroke-width: 0.03; }
+.shot .orbit .down .dots { stroke-width: 0.05; }
+.shot .orbit circle.contact { r: 0.05; }
 .waiting { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; width: 100%; margin: 56px 0; padding-inline: var(--gutter); }
 .waiting svg { width: 100%; height: auto; }
 .waiting path { fill: none; stroke: #c3d1c6; stroke-width: 0.0065; stroke-linecap: round; }
@@ -384,9 +388,8 @@ details[open] > summary::after { content: "\2212"; }
 .steps p { margin-top: 4px; }
 .steps path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
 .steps circle { fill: var(--ink); }
-.steps .trail, .steps .faint { stroke-width: 0.0065; }
-.steps .faint { stroke: #7f9788; }
-.steps .strike { stroke: var(--mark); stroke-width: 0.018; }
+.steps .orbit .dots { stroke-width: 0.022; }
+.steps .orbit .down .dots { stroke-width: 0.032; }
 .steps .plumb { stroke: var(--quiet); stroke-width: 0.008; stroke-dasharray: 0.018 0.024; }
 .steps .stand { stroke-width: 0.02; }
 .steps .shaft { stroke-width: 0.016; }
@@ -394,7 +397,7 @@ details[open] > summary::after { content: "\2212"; }
 .steps .view { fill: #cbd7cd; stroke: none; }
 .steps .phone { fill: var(--ink); }
 .steps .phone.open { fill: none; stroke: var(--ink); stroke-width: 0.022; }
-.steps .ball { fill: var(--mark); }
+.steps .ball { fill: var(--ink); }
 @media (max-width: 420px) { .steps { gap: 32px 16px; } }
 .links { display: flex; gap: 24px; }
 .links a { display: inline-flex; align-items: center; min-height: 44px; }

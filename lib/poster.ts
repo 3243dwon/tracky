@@ -1,6 +1,6 @@
 // The swing as a picture to keep: the same lines as on screen, drawn large on one sheet.
-import { figure, RIM } from "./figure";
-import { around, type Body, type P, type Plate } from "./plate";
+import { figure, IRON, RIM } from "./figure";
+import { around, trace, type Body, type P, type Plate } from "./plate";
 
 const W = 1080, H = 1350, M = 72;
 const GROUND = "#e4ebe5", INK = "#10231a", QUIET = "#45574d", FAINT = "#7f9788", PALE = "#a9bbae", THEIRS = "#bccabf", MARK = "#ff4b1f";
@@ -30,7 +30,7 @@ function golfer(c: CanvasRenderingContext2D, body: Body, k: number, at: (p: P) =
   };
   rim(shapes.map((s) => s.d).join(""), 2 * RIM);
   for (const s of shapes) {
-    if (s.rim) rim(s.rim, RIM);
+    if (s.rim) rim(s.rim, s.gap ?? RIM);
     c.fillStyle = s.guess ? PALE : INK;
     c.fill(new Path2D(s.d));
   }
@@ -51,22 +51,41 @@ export async function drawPoster(plate: Plate, moment: number, words: PosterWord
   const { k, at } = fit(around(plate.box, behind?.box), M, M, W - 2 * M, H - 2 * M - 270);
   const lines = [...(behind?.flashes ?? []).map((f) => ({ ...f, col: THEIRS })), ...plate.flashes.map((f) => ({ ...f, col: f.part === "down" ? INK : FAINT }))];
   for (const f of lines) {
-    c.strokeStyle = f.col;
-    c.lineWidth = Math.max(2.5, 0.0055 * k);
+    c.fillStyle = f.col;
     c.beginPath();
-    c.moveTo(...at(f.line[0]));
-    c.lineTo(...at(f.line[1]));
+    c.arc(...at(f.line[1]), (f.part === "down" ? 0.009 : 0.0065) * k, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.strokeStyle = INK;
+  c.lineWidth = 0.005 * k;
+  for (const [a, b] of trace(plate)) {
+    c.beginPath();
+    c.moveTo(...at(a));
+    c.lineTo(...at(b));
     c.stroke();
   }
   const body = plate.at(moment)?.body;
   if (body) golfer(c, body, k, at);
   if (plate.strike) {
-    c.strokeStyle = MARK;
-    c.lineWidth = 0.016 * k;
-    c.beginPath();
-    c.moveTo(...at(plate.strike.line[0]));
-    c.lineTo(...at(plate.strike.line[1]));
-    c.stroke();
+    const [grip, tip] = plate.strike.line;
+    const stroke = (to: P, w: number, col: string) => {
+      c.strokeStyle = col;
+      c.lineWidth = w * k;
+      c.beginPath();
+      c.moveTo(...at(grip));
+      c.lineTo(...at(to));
+      c.stroke();
+    };
+    stroke(tip, 0.023, GROUND);
+    stroke(tip, 0.009, INK);
+    stroke([grip[0] + (tip[0] - grip[0]) * 0.14, grip[1] + (tip[1] - grip[1]) * 0.14], 0.018, INK);
+    c.save();
+    c.translate(...at(tip));
+    c.scale(k, k);
+    c.rotate(Math.atan2(grip[0] - tip[0], tip[1] - grip[1]));
+    c.fillStyle = MARK;
+    c.fill(new Path2D(IRON));
+    c.restore();
   }
 
   const text = (s: string, y: number, size: number, weight: number, col: string, tight = 0) => {

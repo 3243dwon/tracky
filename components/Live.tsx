@@ -12,7 +12,7 @@ import { drawPoster, givePoster } from "@/lib/poster";
 import { BigLine } from "./BigLine";
 import { useLang } from "./Lang";
 import Waiting from "./Waiting";
-import Plate, { Figure, Hang, Mini } from "./Plate";
+import Plate, { Club, Figure, Hang, Mini } from "./Plate";
 
 export type Shot = Caught & { id: number };
 /** Everything is drawn at one size, a body one unit tall, so far away and close up look alike. */
@@ -235,7 +235,7 @@ export default function Live({ nav, rival, shots, setShots, onPick, onSample, on
             setMissed(false);
             shown = 0;
           }
-          trail.push(d(pretendClub(body)));
+          trail.push(d([pretendClub(body)[1]]) + "h0");
         } else trail = [];
         setScene({ body, x: aside(where, shape.width), trail: trail.join("") });
       };
@@ -452,7 +452,7 @@ export default function Live({ nav, rival, shots, setShots, onPick, onSample, on
               <g transform={`translate(${hung.x} 0)`}>
                 <Hang plate={hung.plate} />
                 {fresh && hung.body && <Figure body={hung.body} />}
-                {fresh && hung.plate.strike && <path className="strike" d={d(hung.plate.strike.line)} />}
+                {fresh && hung.plate.strike && <Club line={hung.plate.strike.line} strike />}
               </g>
             )}
             {!(hung && fresh) &&
@@ -460,12 +460,14 @@ export default function Live({ nav, rival, shots, setShots, onPick, onSample, on
                 <g transform={`translate(${scene.x} 0)`}>
                   <path className="trail" d={scene.trail} />
                   <Figure body={scene.body} />
+                  <Club line={pretendClub(scene.body)} />
                 </g>
               ) : (
                 <Waiting />
               ))}
           </g>
         </svg>
+        {!error && (scene || hung || theirs) && <p className="estimate note">{t("Club estimated from arm direction.", "球杆由手臂方向估算。")}</p>}
       </div>
       {(!error || shots.length > 0) && (
         <div className="after">
@@ -543,7 +545,7 @@ function SavePoster({ shot, rival }: { shot: Shot; rival: Drawn | null }) {
           `${rough ? "About " : ""}${r}\u00a0to\u00a01, backswing time against downswing time.`,
           `上杆时间比下杆时间，${rough ? "约 " : ""}${r}\u00a0比\u00a01。`
         ),
-        foot: `Track·Y  ${window.location.host}`,
+        foot: `Track·Y  ${window.location.host}  ·  ${t("Club estimated from arms", "球杆由手臂方向估算")}`,
       }, facing(rival, plate, shot.analysis.times.top)?.plate);
       await givePoster(blob, `swing-${r}-to-1.png`);
     } catch {

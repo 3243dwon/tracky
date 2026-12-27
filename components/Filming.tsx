@@ -5,7 +5,7 @@ import type { ClubAnalysis } from "@/lib/club";
 import { makePlate, type Track } from "@/lib/plate";
 import { useMemo } from "react";
 import { useLang } from "./Lang";
-import { Figure, Hang } from "./Plate";
+import { Club, Figure, Hang } from "./Plate";
 
 /** A phone, upright, its middle at x, y. */
 const Phone = ({ x, y, w = 0.12 }: { x: number; y: number; w?: number }) => <rect className="phone" x={x - w / 2} y={y - w} width={w} height={w * 2} rx={w * 0.16} />;
@@ -69,7 +69,7 @@ export default function Filming({ analysis: a, track, club }: { analysis: Analys
           <g transform={into}>
             <Hang plate={plate} />
             <Figure body={struck} />
-            {plate.strike && <path className="strike" d={`M${plate.strike.line.map((p) => p.join(" ")).join("L")}`} />}
+            {plate.of === "club" && plate.strike && <Club line={plate.strike.line} strike />}
           </g>
         </>
       ),

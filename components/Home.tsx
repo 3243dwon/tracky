@@ -127,7 +127,7 @@ export default function Home({
         {last ? (
           <Plate key={last.meta.id} analysis={last.analysis} track={last.body} club={last.club} />
         ) : (
-          <Plate key="sample" analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} note={t("This swing is made up. Yours goes here.", "这一杆是编出来的，之后换成你的。")} />
+          <Plate key="sample" sample analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} note={t("This swing is made up. Yours goes here.", "这一杆是编出来的，之后换成你的。")} />
         )}
       </div>
       <main>

@@ -12,7 +12,7 @@ Formerly `swing-cv-web`; the web sibling of
 the Python `swing-cv` tool. Honest by design: it measures what 2D pose is
 good at, flags only faults that cost you a strike, and says what one camera can't see.
 
-![The opening screen: a drawn golfer at impact inside a fan of club lines, one for every 1/60 second](app/opengraph-image.png)
+![The opening screen: a drawn golfer with the club coming down on the ball, inside the path of the clubhead, one dot for every 1/60 second](app/opengraph-image.png)
 
 ## Features
 - **Swing at your camera** (`#camera`): no club and no video needed. It draws you as a figure,
@@ -96,9 +96,10 @@ link can see the drawing.
 ## Look
 Pale green ground, deep green ink, Schibsted Grotesk only, five fixed text sizes plus one very
 large line, open sections on one left edge, no card boxes. Rules to keep:
-- **The picture is the swing, as one multi-flash photograph** (`lib/plate.ts`): one line for
-  every tracked moment, evenly spaced in time, so wide gaps are speed. It is only ever drawn
-  from tracked positions. When the club can't be traced the lines are the arms, and it says so.
+- **The golfer comes first, and the swing is a path around them** (`lib/figure.ts`, `lib/plate.ts`):
+  one dot where the clubhead was at every tracked moment, so wide gaps are speed, with short dark
+  marks on the way down. When the club can't be traced the dots are the hands, and it says so.
+- **It rests just before the strike**, with the club coming down. Nothing plays backwards.
 - **The camera's club is pretend, and says so.** Nobody is holding one, so it carries straight on
   from the arms, steadied between camera frames. It never feeds a finding.
 - **Say the finding first.** "You slide off the ball.", then the drill, then the evidence.

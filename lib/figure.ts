@@ -3,7 +3,7 @@
 import type { Body, P } from "./plate";
 
 /** One solid shape. `rim` is drawn first in the ground colour, so the shape reads over what is behind it. */
-export type Shape = { d: string; rim?: string; guess?: boolean };
+export type Shape = { d: string; rim?: string; /** how wide the rim is, if not RIM */ gap?: number; guess?: boolean };
 /** How far the ground shows around an edge. */
 export const RIM = 0.021;
 
@@ -39,8 +39,19 @@ function foot([x, y]: P, out: number): P {
   return [x + out * Math.sqrt(0.066 ** 2 - down ** 2) * 0.62, y + down];
 }
 
+/** A cap, worn a little forward. */
+function capOn([x, y]: P): Shape[] {
+  const turn = (14 * Math.PI) / 180;
+  const at = (a: number, b: number) => `${n(x + a * Math.cos(turn) - b * Math.sin(turn))} ${n(y + a * Math.sin(turn) + b * Math.cos(turn))}`;
+  const dome = `M${at(-0.056, -0.004)}Q${at(-0.06, -0.074)} ${at(-0.004, -0.074)}Q${at(0.046, -0.074)} ${at(0.054, -0.026)}L${at(0.094, -0.018)}Q${at(0.103, -0.011)} ${at(0.088, -0.007)}Z`;
+  return [{ d: dome }, { d: "", rim: `M${at(-0.012, -0.004)}L${at(0.058, -0.011)}`, gap: 0.007 }];
+}
+
+/** An iron's head, its neck at the origin and the shaft going straight up from it. */
+export const IRON = "M-.007 -.024L.007 -.024L.013 -.005L.048 -.018Q.059 -.02 .057 -.005L.054 .009Q.05 .017 .036 .017L.003 .014Q-.007 .012 -.007 -.024Z";
+
 /** The body in the order it is painted, furthest away first. */
-export function figure(b: Body): Shape[] {
+export function figure(b: Body, cap = false): Shape[] {
   const [rs, ls, lh, rh] = b.torso;
   const [neck, seat] = [mix(rs, ls, 0.5), mix(rh, lh, 0.5)];
   const [chest, waist] = [mix(neck, seat, 0.3), mix(neck, seat, 0.68)];
@@ -50,7 +61,7 @@ export function figure(b: Body): Shape[] {
     const out = Math.sign(ankle[0] - both[1 - i][2][0]) || 1;
     return {
       guess: !!b.guess,
-      d: chain([[hip, 0.046], [knee, 0.033], [ankle, 0.021], [foot(ankle, out), 0.019]]),
+      d: chain([[hip, 0.046], [knee, 0.033], [ankle, 0.021], [b.feet?.[i][1] ?? foot(ankle, out), 0.018]]),
       rim: i ? undefined : chain([[mix(hip, knee, 0.45), 0.038], [knee, 0.033], [ankle, 0.021]]),
     };
   });
@@ -61,6 +72,7 @@ export function figure(b: Body): Shape[] {
   };
   const skull = hull([[[b.head[0], b.head[1] - 0.008], 0.051], [[b.head[0], b.head[1] + 0.02], 0.039]]);
   const head: Shape = { d: skull, rim: skull };
+  const hat = cap ? capOn(b.head) : [];
 
   const arms = b.arms.map(([shoulder, elbow]) => {
     const d = chain([[shoulder, 0.03], [elbow, 0.023], [b.hands, 0.018]]) + hull([[b.hands, 0.025]]);
@@ -73,5 +85,5 @@ export function figure(b: Body): Shape[] {
   const front = aside ? [arms[1].shape] : arms.map((a) => a.shape);
   // Hands up by the ear are behind the head, not across the face.
   const high = b.hands[1] < neck[1] - 0.03;
-  return [...legs.reverse(), ...behind, torso, ...(high ? [...front, head] : [head, ...front])];
+  return [...legs.reverse(), ...behind, torso, ...(high ? [...front, head, ...hat] : [head, ...hat, ...front])];
 }
