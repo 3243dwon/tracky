@@ -10,11 +10,19 @@ import { useLang } from "./Lang";
 
 const d = (l: P[]) => "M" + l.map(([x, y]) => `${x.toFixed(3)} ${y.toFixed(3)}`).join("L");
 
-/** The body that was tracked, as a solid figure. Its arms are cut out so they read over the chest. */
-export function Figure({ body, className }: { body: Body; className?: string }) {
+/**
+ * The body that was tracked, as a solid figure. Its arms are cut out so they read over the chest,
+ * and a rim of ground keeps the lines behind it off its edge. `whole` adds legs the camera missed.
+ */
+export function Figure({ body, className, whole = true }: { body: Body; className?: string; whole?: boolean }) {
   const arms = body.arms.map(d).join("");
+  const guess = whole && body.guess ? body.guess.map(d).join("") : "";
   return (
     <g className={`body ${className ?? ""}`}>
+      <path className="cut" d={body.limbs.map(d).join("") + guess + arms} strokeWidth={0.082} />
+      <path className="cut" d={d(body.torso) + "Z"} strokeWidth={0.092} />
+      <path className="cut" d={`M${d([body.head]).slice(1)}h0`} strokeWidth={0.156} />
+      {guess && <path className="guess" d={guess} strokeWidth={0.05} />}
       <path d={body.limbs.map(d).join("")} strokeWidth={0.05} />
       <path className="torso" d={d(body.torso) + "Z"} strokeWidth={0.06} />
       <circle cx={body.head[0]} cy={body.head[1]} r={0.062} />
@@ -34,6 +42,29 @@ const Fan = memo(function Fan({ plate, upto }: { plate: PlateData; upto: number 
     </g>
   );
 });
+
+/** A finished fan with no body in it. Lives inside someone else's drawing. */
+export const Hang = memo(function Hang({ plate }: { plate: PlateData }) {
+  const part = (down: boolean) => plate.flashes.filter((f) => (f.part === "down") === down).map((f) => d(f.line)).join("");
+  return (
+    <>
+      <path className="faint" d={part(false)} />
+      <path className="trail" d={part(true)} />
+      {plate.strike && <path className="strike" d={d(plate.strike.line)} />}
+    </>
+  );
+});
+
+/** One swing, small enough to sit in a row with the others. */
+export function Mini({ analysis, track, club }: { analysis: Analysis; track: Track; club: ClubAnalysis | "pretend" | null }) {
+  const p = useMemo(() => makePlate(analysis, track, club === "pretend" ? club : (club?.path ?? null)), [analysis, track, club]);
+  if (!p) return null;
+  return (
+    <svg viewBox={`${p.box.x} ${p.box.y} ${p.box.w} ${p.box.h}`} aria-hidden="true">
+      <Hang plate={p} />
+    </svg>
+  );
+}
 
 /**
  * One swing on one plate. It plays through once at real speed, then stays put under a slider.
@@ -111,6 +142,7 @@ export default function Plate({
   if (!plate) return null;
   const { box, strike } = plate;
   const live = plate.at(now);
+  const pale = !!live?.body.guess;
   const struck = strike && (drawn === Infinity || now >= strike.t);
   const pct = (t: number) => `${((t - plate.start) / (plate.end - plate.start)) * 100}%`;
   const flashEvery = Math.round(1 / plate.step);
@@ -153,7 +185,7 @@ export default function Plate({
           />
           <div className="stops">
             {PHASES.map((p) => (
-              <span key={p} className={p} style={{ insetInlineStart: pct(analysis.times[p]) }}>
+              <span key={p} className={p === "impact" && impact - plate.start > 0.8 * (plate.end - plate.start) ? "late" : p} style={{ insetInlineStart: pct(analysis.times[p]) }}>
                 <b>{bi(PHASE_NAME[p])}</b>
                 <span>{(analysis.times[p] - address).toFixed(2)}s</span>
               </span>
@@ -164,8 +196,8 @@ export default function Plate({
       <figcaption className="note">
         {plate.of === "pretend"
           ? tr(
-              `A line every 1/${flashEvery} second, filled in between camera frames. The club is pretend: it carries straight on from your forearms. Wide gaps are speed.`,
-              `每 1/${flashEvery} 秒一条线，摄像头帧之间补齐。球杆是假想的，顺着前臂延伸出去。间隔越宽，速度越快。`
+              `A line every 1/${flashEvery} second, filled in between camera frames. Wide gaps are speed. The club is pretend: it carries straight on from your arms.${pale ? " The pale legs are a guess, because the camera couldn't see yours." : ""}`,
+              `每 1/${flashEvery} 秒一条线，摄像头帧之间补齐。间隔越宽，速度越快。球杆是假想的，顺着手臂延伸出去。${pale ? "镜头没拍到腿，浅色的腿是猜的。" : ""}`
             )
           : plate.of === "club"
           ? tr(`One line every 1/${flashEvery} second. Wide gaps are speed.`, `每 1/${flashEvery} 秒一条线，间隔越宽，速度越快。`)

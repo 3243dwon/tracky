@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Analysis } from "@/lib/analysis";
 import { daysAgo } from "@/lib/ago";
 import { clubFault, type ClubAnalysis } from "@/lib/club";
@@ -13,8 +13,8 @@ import { headline, refreshWords } from "@/lib/verdict";
 import { BigLine } from "./BigLine";
 import { useLang } from "./Lang";
 import Section from "./Section";
-import Plate, { Figure } from "./Plate";
-import { makePlate } from "@/lib/plate";
+import Plate from "./Plate";
+import Shift from "./Shift";
 
 type Body = Pick<Extraction, "frames" | "times" | "width" | "height">;
 type Last = { meta: SavedMeta; analysis: Analysis; club: ClubAnalysis | null; body: Body };
@@ -70,8 +70,8 @@ export default function Home({
   // Until the library answers, this is the page a first visitor gets, so it is also the HTML.
   let line = t("It's over in 1.2\u00a0seconds.", "一杆只有 1.2 秒。");
   let lead = t(
-    "Too fast to feel and too fast to see. Swing at your camera and see it held still. Film a real one, and Tracky finds the one thing to fix.",
-    "快到感觉不到，也看不清。对着镜头挥一杆，就能看到它定格。拍一段真正的击球，Tracky 帮你找出最该改的一件事。"
+    "A golf swing is too fast to feel and too fast to see. Swing at your camera and see it held still. Film a real one, and Tracky finds the one thing to fix.",
+    "高尔夫挥杆快到感觉不到，也看不清。对着镜头挥一杆，就能看到它定格。拍一段真正的击球，Tracky 帮你找出最该改的一件事。"
   );
   let drill: string | null = null;
   if (last) {
@@ -166,23 +166,11 @@ export default function Home({
 /** What a reading looks like: the sample's own finding, measured on the sample's own body. */
 function OneThing({ onSample }: { onSample: () => void }) {
   const { t, bi, split } = useLang();
-  const plate = useMemo(() => makePlate(SAMPLE, SAMPLE_BODY, SAMPLE_BODY.club.path), []);
-  const from = plate?.at(SAMPLE.times.address)?.body;
-  const to = plate?.at(SAMPLE.times.top)?.body;
   const fault = SAMPLE.faults[0];
-  if (!from || !to || !fault) return null;
-  const [x0, x1] = [from.head[0], to.head[0]];
+  if (!fault) return null;
   return (
     <section className="sec one">
-      <svg viewBox="-0.62 -1.2 1.1 1.27" role="img" aria-label={t("The head at address and at the top, 17% of body height apart", "瞄球与顶点时头部的位置，相差身高的 17%")}>
-        <Figure body={from} className="ghost" />
-        <Figure body={to} />
-        <path className="plumb" d={`M${x0} -1.12V0.03M${x1} -1.12V0.03`} />
-        <path className="strike" d={`M${x1} -1.12H${x0}`} />
-        <text x={x0 + 0.03} y={-1.105}>
-          {SAMPLE.metrics.headSwayPct}%
-        </text>
-      </svg>
+      <Shift analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} />
       <div>
         <h2>{t("One finding comes first.", "先说最要紧的一件。")}</h2>
         <p className="lead" style={{ marginTop: 20 }}>

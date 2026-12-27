@@ -3,6 +3,7 @@
 // hands go up, come down and carry on through, that was a swing.
 import { analyzeSwing, L_HIP, L_SH, L_WRIST, R_HIP, R_SH, R_WRIST, type Analysis, type Frame, type LM } from "./analysis";
 import { stance, type Track } from "./plate";
+import { placeTurns } from "./timing";
 
 /** What the person has to do next. */
 export type Cue = "enter" | "back" | "grip" | "still" | "swing" | "swinging";
@@ -124,6 +125,20 @@ export class Catcher {
     return caught ? { cue: "still", caught } : { cue: "still" };
   }
 
+  /** A swing takes both hands to one side and out the other. Scratching your nose doesn't. */
+  private across(cut: Sample[], seen: number[], p: { address: number; top: number; impact: number }): boolean {
+    const { x, tall } = this.set!;
+    const furthest = (l: number[]) => l.reduce((m, i) => (Math.abs(cut[i].x - x) > Math.abs(m) ? cut[i].x - x : m), 0) / tall;
+    const back = furthest(seen.filter((i) => i >= p.address && i <= p.top));
+    const through = furthest(seen.filter((i) => i > p.impact));
+    const { width, height } = this.shape;
+    const apart = seen
+      .filter((i) => i >= p.address && i <= p.impact)
+      .map((i) => Math.hypot((cut[i].f![L_WRIST].x - cut[i].f![R_WRIST].x) * width, (cut[i].f![L_WRIST].y - cut[i].f![R_WRIST].y) * height) / tall)
+      .sort((a, b) => a - b);
+    return back * through < 0 && Math.min(Math.abs(back), Math.abs(through)) > 0.07 && apart[apart.length >> 1] < 0.2;
+  }
+
   private read(): Caught | null {
     const cut = this.past.filter((s) => s.t >= this.left - 0.4);
     const seen = cut.flatMap((s, i) => (s.f ? [i] : []));
@@ -137,48 +152,17 @@ export class Catcher {
     const rest = seen.filter((i) => i > impact);
     if (!(address < top && top < impact) || !rest.length) return null;
     const phases = { address, top, impact, finish: highest(rest) };
+    if (!this.across(cut, seen, phases)) return null;
 
     const times = cut.map((s) => s.t);
     const span = times[times.length - 1] - times[0];
     const fps = (times.length - 1) / span;
     const track = { frames: cut.map((s) => s.f), times, width: this.shape.width, height: this.shape.height };
-    const analysis = analyzeSwing(track.frames, fps, times, this.shape.width / this.shape.height, phases);
-    // Live frames are few and unevenly spaced, so the turns are placed between them, and the
-    // swing is timed by the clock and not by counting frames.
-    const turn = (i: number) => vertex(cut[i - 1], cut[i], cut[i + 1]);
-    const at = { address: Math.min(this.start(cut), times[top] - 0.05), top: turn(top), impact: turn(impact), finish: times[phases.finish] };
+    const at = placeTurns(cut, phases, this.set!.tall, this.set);
     const back = at.top - at.address;
     const down = at.impact - at.top;
     if (back < 0.2 || down < 0.05 || down > 1.5) return null;
-    Object.assign(analysis.times, at);
-    Object.assign(analysis.metrics, { backswingS: back, downswingS: down, tempoRatio: back / down });
+    const analysis = analyzeSwing(track.frames, fps, times, this.shape.width / this.shape.height, { phases, times: at });
     return { analysis, track, fps };
   }
-
-  /**
-   * The first centimetres of a backswing are too slow to tell from standing still. Speeding up
-   * evenly from rest covers four times the distance in twice the time, so the moment it began is
-   * as long before the first mark as the first mark is before the second.
-   */
-  private start(cut: Sample[]): number {
-    const { x, y, tall } = this.set!;
-    const pass = (far: number) => {
-      const i = cut.findIndex((s) => s.t >= this.left && Math.hypot(s.x - x, s.y - y) / tall > far);
-      if (i < 1) return this.left;
-      const [a, b] = [cut[i - 1], cut[i]].map((s) => Math.hypot(s.x - x, s.y - y) / tall);
-      return b > a ? cut[i - 1].t + ((far - a) / (b - a)) * (cut[i].t - cut[i - 1].t) : cut[i].t;
-    };
-    const near = pass(0.03);
-    return near - Math.min(0.3, Math.max(0, pass(0.12) - near));
-  }
-}
-
-/** When a height that turns round between three samples actually turned. */
-function vertex(a: Sample | undefined, b: Sample, c: Sample | undefined): number {
-  if (!a || !c || Number.isNaN(a.y) || Number.isNaN(c.y)) return b.t;
-  const s1 = (b.y - a.y) / (b.t - a.t);
-  const s2 = (c.y - b.y) / (c.t - b.t);
-  if (s1 === s2) return b.t;
-  const [m1, m2] = [(a.t + b.t) / 2, (b.t + c.t) / 2];
-  return Math.min(c.t, Math.max(a.t, m1 + (s1 / (s1 - s2)) * (m2 - m1)));
 }

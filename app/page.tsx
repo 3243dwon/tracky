@@ -591,6 +591,10 @@ export default function Page() {
           nav={nav}
           onReopen={handleReopen}
           onCompare={handleCompare}
+          onSample={() => {
+            setOverlay("none");
+            loadDemo();
+          }}
           onNew={() => {
             setOverlay("none");
             pick();
@@ -603,6 +607,7 @@ export default function Page() {
         <Live
           nav={nav}
           onPick={pick}
+          onClose={() => setOverlay("none")}
           onSample={() => {
             setOverlay("none");
             loadDemo();

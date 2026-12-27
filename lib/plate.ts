@@ -5,7 +5,7 @@ import { L_ANK, L_HIP, L_SH, L_WRIST, NOSE, R_ANK, R_HIP, R_SH, R_WRIST, type An
 
 export type P = [number, number];
 /** A body in units of its own height: feet at y = 0, up is negative. */
-export type Body = { head: P; torso: P[]; limbs: P[][]; arms: P[][]; hands: P };
+export type Body = { head: P; torso: P[]; limbs: P[][]; arms: P[][]; hands: P; /** legs the camera never saw, drawn pale */ guess?: P[][] };
 export type Part = "back" | "down" | "through";
 export type Flash = { t: number; part: Part; line: [P, P] };
 export type Plate = {
@@ -53,6 +53,15 @@ export function stance(f: LM[], width: number, height: number, legs = legsSeen(f
 export const legsSeen = (f: LM[]) =>
   [L_KNEE, R_KNEE, L_ANK, R_ANK].every((n) => (f[n].visibility ?? 1) > 0.4 && f[n].y < 1.02);
 
+/** Straight legs down to the ground, for a body seen only from the waist up. */
+const guessLegs = (l: P, r: P): P[][] => {
+  const out = Math.sign(l[0] - r[0]) || 1;
+  return [
+    [l, [l[0] + out * 0.02, l[1] / 2], [l[0] + out * 0.045, -0.03]],
+    [r, [r[0] - out * 0.02, r[1] / 2], [r[0] - out * 0.045, -0.03]],
+  ];
+};
+
 /** The drawn figure, from the joints it is made of. */
 export function toBody(p: Record<number, P>, legs = true): Body {
   return {
@@ -65,6 +74,7 @@ export function toBody(p: Record<number, P>, legs = true): Body {
           [p[R_HIP], p[R_KNEE], p[R_ANK]],
         ]
       : [],
+    guess: legs ? undefined : guessLegs(p[L_HIP], p[R_HIP]),
     arms: [
       [p[L_SH], p[L_ELB], p[L_WRIST]],
       [p[R_SH], p[R_ELB], p[R_WRIST]],
@@ -72,37 +82,84 @@ export function toBody(p: Record<number, P>, legs = true): Body {
   };
 }
 
-/** With no club in the hands, a line of a club's length carries straight on from the forearms. */
+/** The line of the arms, from between the shoulders to the hands. */
+const reachOf = (b: Body): P => {
+  const chest = mid(b.arms[0][0], b.arms[1][0]);
+  return [b.hands[0] - chest[0], b.hands[1] - chest[1]];
+};
+
+/** With no club in the hands, a line of a club's length carries straight on from the arms. */
 export function pretendClub(b: Body): [P, P] {
-  const elbows = mid(b.arms[0][1], b.arms[1][1]);
-  const [dx, dy] = [b.hands[0] - elbows[0], b.hands[1] - elbows[1]];
+  const [dx, dy] = reachOf(b);
   const k = CLUB / (Math.hypot(dx, dy) || 1);
   return [b.hands, [b.hands[0] + dx * k, b.hands[1] + dy * k]];
+}
+
+/** The nearest run of values to `v` that goes the way of `sign`, turns round at `at`, and comes back. */
+export function oneTurn(v: number[], w: number[], sign: number, at: number): number[] {
+  // Pool neighbours that go the wrong way until none do.
+  const rising = (l: number[], k: number[]) => {
+    const pools: { sum: number; w: number; n: number }[] = [];
+    l.forEach((x, i) => {
+      pools.push({ sum: x * k[i], w: k[i], n: 1 });
+      while (pools.length > 1 && pools.at(-2)!.sum / pools.at(-2)!.w > pools.at(-1)!.sum / pools.at(-1)!.w) {
+        const b = pools.pop()!;
+        const a = pools.at(-1)!;
+        a.sum += b.sum;
+        a.w += b.w;
+        a.n += b.n;
+      }
+    });
+    return pools.flatMap((p) => Array<number>(p.n).fill(p.sum / p.w));
+  };
+  const up = v.map((x) => x * sign);
+  const back = rising(up.slice(0, at + 1), w.slice(0, at + 1));
+  const down = rising(up.slice(at).reverse(), w.slice(at).reverse()).reverse();
+  return [...back, ...down.slice(1)].map((x) => x * sign);
 }
 
 /**
  * The pretend club through a whole swing. A live camera gives a dozen to thirty uneven looks a
  * second, so the grip and the angle are steadied over neighbouring frames and then carried
- * smoothly from one to the next.
+ * smoothly from one to the next. Arms pointing at the camera look short and their angle is
+ * mostly noise, so they count for less. And a club turns once: back until the top, then through.
  */
-export function pretendPath(ts: number[], lines: [P, P][]): (t: number) => [P, P] {
+export function pretendPath(ts: number[], lines: [P, P][], reach: number[], top: number): (t: number) => [P, P] {
+  // The hands go back to one side and the club goes up on that side. Knowing which way it turns
+  // settles what a slow camera leaves open: a quarter turn one way, or three quarters the other.
+  const back = lines.filter((_, i) => ts[i] <= top).map(([h]) => h[0] - lines[0][0][0]);
+  const way = back.reduce((m, x) => (Math.abs(x) > Math.abs(m) ? x : m), 0) > 0 ? -1 : 1;
+  const whole = 2 * Math.PI;
   let turn = 0;
   const raw = lines.map(([h, tip], i) => {
     let a = Math.atan2(tip[1] - h[1], tip[0] - h[0]);
-    if (i) a += 2 * Math.PI * Math.round((turn - a) / (2 * Math.PI)); // the short way round
+    if (i) {
+      const sign = ts[i] <= top ? way : -way;
+      const ahead = (((sign * (a - turn)) % whole) + whole) % whole; // 0 to a full turn, the way it is going
+      a = turn + sign * (ahead > 0.7 * whole ? ahead - whole : ahead);
+    }
     turn = a;
     return [h[0], h[1], a];
   });
-  const calm = raw.map((_, i) => {
-    let w = 0;
-    const s = [0, 0, 0];
-    raw.forEach((v, j) => {
-      const k = Math.exp(-(((ts[j] - ts[i]) / 0.035) ** 2) / 2);
-      w += k;
-      v.forEach((x, n) => (s[n] += x * k));
+  const steady = (from: number[][], width: number, trust: number[]) =>
+    from.map((_, i) => {
+      const w = [0, 0, 0];
+      const s = [0, 0, 0];
+      from.forEach((v, j) => {
+        const near = Math.exp(-(((ts[j] - ts[i]) / width) ** 2) / 2);
+        v.forEach((x, n) => {
+          const k = near * (n === 2 ? trust[j] : 1);
+          w[n] += k;
+          s[n] += x * k;
+        });
+      });
+      return s.map((x, n) => x / w[n]);
     });
-    return s.map((x) => x / w);
-  });
+  const trust = reach.map((r) => 0.02 + r * r);
+  const once = steady(raw, 0.035, trust);
+  const furthest = once.reduce((m, v, i) => (Math.abs(ts[i] - top) < 0.12 && (m < 0 || way * v[2] > way * once[m][2]) ? i : m), -1);
+  const angles = oneTurn(once.map((v) => v[2]), trust, way, Math.max(0, furthest));
+  const calm = steady(once.map((v, i) => [v[0], v[1], angles[i]]), 0.03, trust);
   const slope = (i: number, n: number) => {
     const [a, b] = [Math.max(0, i - 1), Math.min(ts.length - 1, i + 1)];
     return b > a ? (calm[b][n] - calm[a][n]) / (ts[b] - ts[a]) : 0;
@@ -148,10 +205,13 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
   const pt = (p: { x: number; y: number }): P => [(p.x * width - midX) / tall, (p.y * height - footY) / tall];
 
   const path = pretend ? null : (club as ({ x: number; y: number } | null)[] | null);
+  const bodies = pretend ? seen.map((i) => bodyAt(frames[i]!, width, height, { footY, midX, tall, legs })) : [];
   const swung = pretend
     ? pretendPath(
         seen.map((i) => times[i]),
-        seen.map((i) => pretendClub(bodyAt(frames[i]!, width, height, { footY, midX, tall, legs })))
+        bodies.map(pretendClub),
+        bodies.map((b) => Math.min(1, Math.hypot(...reachOf(b)) / 0.25)),
+        top
       )
     : null;
   const useClub = !!path && seen.filter((i) => path[i]).length > seen.length / 2;
@@ -192,7 +252,7 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
   const pts: P[] = [...flashes, ...(strike ? [strike] : [])].flatMap((f) => f.line);
   for (const i of inside) {
     const b = at(times[i])!.body;
-    pts.push([b.head[0], b.head[1] - 0.08], ...b.limbs.flat(), ...b.arms.flat());
+    pts.push([b.head[0], b.head[1] - 0.08], ...b.limbs.flat(), ...(b.guess ?? []).flat(), ...b.arms.flat());
   }
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
@@ -206,7 +266,7 @@ export function makePlate(a: Analysis, src: Track, club: ({ x: number; y: number
     of: pretend ? "pretend" : useClub ? "club" : "arms",
     flashes,
     strike,
-    box: { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...(legs ? [0.03] : []), ...ys) + pad - y },
+    box: { x, y, w: Math.max(...xs) + pad - x, h: Math.max(0.03, ...ys) + pad - y },
     at,
   };
 }

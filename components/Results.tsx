@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Fault } from "@/lib/analysis";
+import { SWAY, type Fault } from "@/lib/analysis";
 import type { Hand } from "@/lib/club";
 import { clubFault } from "@/lib/club";
 import { readMetrics, type Grade } from "@/lib/grade";
@@ -21,6 +21,7 @@ import { useLang } from "./Lang";
 import PaceCard from "./PaceCard";
 import PlaneCard from "./PlaneCard";
 import Player from "./Player";
+import Shift from "./Shift";
 import Section, { Fold } from "./Section";
 import SequenceCard from "./SequenceCard";
 import { BigLine, PHASE_NAME } from "./BigLine";
@@ -163,7 +164,10 @@ export default function Results({
       </div>
 
       <main key={cur.id}>
-        <Section title={lowConf ? t("Film it again", "重拍一次") : t("Try this", "这样练")}>
+        <Section
+          title={lowConf ? t("Film it again", "重拍一次") : t("Try this", "这样练")}
+          aside={!lowConf && topFault?.title === SWAY && m.view === "face-on" && <Shift analysis={a} track={cur.extraction} club={club} />}
+        >
           {lowConf ? (
             <p className="drill">{t("One clean clip and the drills come back.", "拍一段干净的，练习建议就会回来。")}</p>
           ) : topFault ? (
@@ -306,7 +310,7 @@ export default function Results({
             title={t("How well you repeat", "重复得有多稳")}
           >
             {reliable.length > 1 ? (
-              <ConsistencyCard analyses={reliable.map((x) => x.a)} heightCm={heightCm} onSelect={(j) => onSel(reliable[j].i)} />
+              <ConsistencyCard swings={reliable.map((x) => swings[x.i])} numbers={reliable.map((x) => x.i + 1)} current={sel} heightCm={heightCm} onSelect={(j) => onSel(reliable[j].i)} />
             ) : (
               <p>{t("Not enough clean swings yet. Film three or more.", "干净的挥杆还不够，请拍三次以上。")}</p>
             )}

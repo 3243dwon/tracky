@@ -1,0 +1,84 @@
+// When a swing began, turned and struck, placed between frames. The camera and the video reader
+// share this, so the same swing gets the same tempo either way. All windows are shares of the
+// downswing, so a slow-motion clip reads like a normal one.
+
+/** The hands at one moment, in any unit that is the same across and up. */
+export type Hand = { t: number; x: number; y: number };
+export type Turns = { address: number; top: number; impact: number };
+
+const known = (h: Hand | undefined): h is Hand => !!h && !Number.isNaN(h.y);
+
+/** When a height turned round: the tip of the parabola that best fits the samples about it. */
+export function turnTime(hands: Hand[], i: number, reach: number): number {
+  const mid = hands[i].t;
+  let near = hands.filter((h) => known(h) && Math.abs(h.t - mid) <= reach);
+  if (near.length < 4) near = [hands[i - 1], hands[i], hands[i + 1]].filter(known);
+  if (near.length < 3) return mid;
+  // Least squares for y = a + bt + ct², with t measured from the middle sample.
+  const s = [0, 0, 0, 0, 0];
+  const r = [0, 0, 0];
+  for (const h of near) {
+    const t = h.t - mid;
+    for (let p = 0; p < 5; p++) s[p] += t ** p;
+    for (let p = 0; p < 3; p++) r[p] += h.y * t ** p;
+  }
+  const det = (a: number[][]) =>
+    a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+  const b = det([[s[0], r[0], s[2]], [s[1], r[1], s[3]], [s[2], r[2], s[4]]]);
+  const c = det([[s[0], s[1], r[0]], [s[1], s[2], r[1]], [s[2], s[3], r[2]]]);
+  const tip = -b / (2 * c);
+  return Number.isFinite(tip) ? mid + Math.min(near.at(-1)!.t - mid, Math.max(near[0].t - mid, tip)) : mid;
+}
+
+/** Where the hands waited: the last still stretch before the top, while they were low. */
+export function restingPlace(hands: Hand[], top: number, down: number, tall: number): { x: number; y: number } | null {
+  const before = hands.slice(0, top).filter(known);
+  if (!before.length) return null;
+  const low = Math.max(...before.map((h) => h.y));
+  const line = low - 0.4 * (low - hands[top].y);
+  for (let end = before.length - 1; end > 0; end--) {
+    const part = before.filter((h, i) => i <= end && h.t >= before[end].t - 0.75 * down);
+    if (part.length < 3 || part[0] === before[0] && before[end].t - before[0].t < 0.6 * down) continue;
+    const x = part.reduce((m, h) => m + h.x, 0) / part.length;
+    const y = part.reduce((m, h) => m + h.y, 0) / part.length;
+    if (part.every((h) => h.y > line && Math.hypot(h.x - x, h.y - y) < 0.02 * tall)) return { x, y };
+  }
+  return null;
+}
+
+/**
+ * The first centimetres of a backswing are too slow to tell from standing still. Speeding up
+ * evenly from rest covers four times the distance in twice the time, so the moment it began is
+ * as long before the first mark as the first mark is before the second.
+ */
+function takeaway(hands: Hand[], home: { x: number; y: number }, top: number, down: number, tall: number): number {
+  const seen = hands.slice(0, top + 1).filter(known);
+  const far = seen.map((h, i) => {
+    const l = seen.slice(Math.max(0, i - 1), i + 2);
+    return l.reduce((m, q) => m + Math.hypot(q.x - home.x, q.y - home.y), 0) / l.length / tall;
+  });
+  const pass = (mark: number) => {
+    let i = far.length - 1;
+    while (i > 0 && far[i - 1] > mark) i--;
+    if (i === 0) return seen[0].t;
+    return seen[i - 1].t + ((mark - far[i - 1]) / (far[i] - far[i - 1])) * (seen[i].t - seen[i - 1].t);
+  };
+  const near = pass(0.03);
+  return Math.max(seen[0].t, near - Math.min(0.9 * down, Math.max(0, pass(0.12) - near)));
+}
+
+/** Places the three moments, given roughly which samples they fall on. */
+export function placeTurns(
+  hands: Hand[],
+  rough: { address: number; top: number; impact: number },
+  tall: number,
+  home: { x: number; y: number } | null = null
+): Turns {
+  const down = hands[rough.impact].t - hands[rough.top].t;
+  const top = turnTime(hands, rough.top, 0.2 * down);
+  const impact = turnTime(hands, rough.impact, 0.2 * down);
+  const from = home ?? restingPlace(hands, rough.top, down, tall);
+  // Already moving when the film starts: then the lowest the hands were is the best there is.
+  const address = from ? takeaway(hands, from, rough.top, down, tall) : hands[rough.address].t;
+  return { address: Math.min(address, top), top, impact };
+}

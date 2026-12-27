@@ -140,9 +140,11 @@ export async function createLandmarker(
   if (delegatePref() === "CPU") return cpu();
 
   onStage?.("Starting the pose engine…");
+  const gpu = make("GPU");
   try {
-    return (await withTimeout(make("GPU"), 7000)) as unknown as Landmarker;
+    return (await withTimeout(gpu, 7000)) as unknown as Landmarker;
   } catch {
+    gpu.then((late) => late.close()).catch(() => {}); // it can still turn up after we moved on
     rememberCpuDelegate();
     return cpu();
   }

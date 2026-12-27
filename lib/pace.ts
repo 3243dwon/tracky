@@ -49,8 +49,9 @@ export type PaceRead = {
   speed: SpeedBand;
 };
 
-export function classifyPace(tempo: number): PaceVerdict {
-  if (!Number.isFinite(tempo)) return "na";
+export function classifyPace(raw: number): PaceVerdict {
+  if (!Number.isFinite(raw)) return "na";
+  const tempo = Math.round(raw * 10) / 10; // as shown, like gradeTempo
   if (tempo < PACE_TEMPO_LO) return "quick";
   if (tempo > PACE_TEMPO_HI) return "slow";
   return "onpace";

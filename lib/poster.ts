@@ -2,7 +2,7 @@
 import type { Body, P, Plate } from "./plate";
 
 const W = 1080, H = 1350, M = 72;
-const GROUND = "#e4ebe5", INK = "#10231a", QUIET = "#45574d", FAINT = "#7f9788", MARK = "#ff4b1f";
+const GROUND = "#e4ebe5", INK = "#10231a", QUIET = "#45574d", FAINT = "#7f9788", PALE = "#a9bbae", MARK = "#ff4b1f";
 const FACE = '"Schibsted Grotesk Variable", system-ui, "PingFang SC", "Noto Sans SC", sans-serif';
 
 export type PosterWords = { big: string; small: string; foot: string };
@@ -23,6 +23,11 @@ function figure(c: CanvasRenderingContext2D, body: Body, k: number, at: (p: P) =
     l.map(at).forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p)));
     c.stroke();
   };
+  // A rim of ground first, so the lines behind stop short of the body.
+  for (const l of [...body.limbs, ...(body.guess ?? []), ...body.arms]) line(l, 0.082, GROUND);
+  line([...body.torso, body.torso[0]], 0.092, GROUND);
+  line([body.head, body.head], 0.156, GROUND);
+  for (const l of body.guess ?? []) line(l, 0.05, PALE);
   for (const l of body.limbs) line(l, 0.05, INK);
   c.fillStyle = INK;
   c.beginPath();

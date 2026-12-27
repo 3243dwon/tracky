@@ -35,16 +35,20 @@ describe("gradeTempo", () => {
   });
 
   it("grades a touch quick / slow as ok", () => {
-    expect(gradeTempo(2.0)).toMatchObject({ level: "ok", en: "a touch quick" });
-    expect(gradeTempo(2.49)?.level).toBe("ok");
-    expect(gradeTempo(3.61)).toMatchObject({ level: "ok", en: "a touch slow" });
+    expect(gradeTempo(1.8)).toMatchObject({ level: "ok", en: "a touch quick" });
+    expect(gradeTempo(2.44)?.level).toBe("ok");
+    expect(gradeTempo(3.7)).toMatchObject({ level: "ok", en: "a touch slow" });
     expect(gradeTempo(4.5)?.level).toBe("ok");
   });
 
+  it("grades what is shown, so one printed number never reads two ways", () => {
+    expect(gradeTempo(2.46)).toEqual(gradeTempo(2.5));
+  });
+
   it("grades rushed / very slow as work", () => {
-    expect(gradeTempo(1.99)).toMatchObject({ level: "work", en: "rushed" });
+    expect(gradeTempo(1.7)).toMatchObject({ level: "work", en: "rushed" });
     expect(gradeTempo(1.2)?.level).toBe("work");
-    expect(gradeTempo(4.51)).toMatchObject({ level: "work", en: "very slow" });
+    expect(gradeTempo(4.6)).toMatchObject({ level: "work", en: "very slow" });
   });
 
   it("always carries bilingual copy", () => {

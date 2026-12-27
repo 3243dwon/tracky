@@ -1,10 +1,8 @@
 // Turns raw metrics into a good / okay / needs-work read + a suggestive, data-driven
 // summary — so "Tempo 2.0" reads as "a touch quick" rather than a bare number, and the
 // metrics lead-in + "what to work on" change with the actual swing instead of a fixed line.
-// Thresholds align with the fault gates in analysis.ts: sway and vert are symmetrical
-// (grade "work" at >15 / >12 exactly where the fault fires), while tempo is intentionally
-// asymmetric — the rushed fault is stricter (fires <1.8) than the grade "ok" edge (2.0),
-// so a 1.9 tempo reads "a touch quick" without firing a fault. Badges never contradict it.
+// Thresholds are the fault gates in analysis.ts: sway and vert grade "work" at >15 / >12 exactly
+// where the fault fires, and the rushed fault asks gradeTempo, so a badge can't contradict it.
 import type { Metrics, SpeedAnalysis } from "./analysis";
 import { clubSpeedBand, type Club } from "./pace";
 
@@ -13,12 +11,13 @@ export type Grade = { level: Level; en: string; zh: string };
 
 const RANK: Record<Level, number> = { good: 0, ok: 1, work: 2 };
 
-export function gradeTempo(t: number): Grade | null {
-  if (!Number.isFinite(t)) return null;
+export function gradeTempo(raw: number): Grade | null {
+  if (!Number.isFinite(raw)) return null;
+  const t = Math.round(raw * 10) / 10; // graded as it is shown, so 2.5 never reads two ways
   if (t >= 2.5 && t <= 3.6) return { level: "good", en: "smooth", zh: "流畅" };
-  if (t >= 2.0 && t < 2.5) return { level: "ok", en: "a touch quick", zh: "略快" };
+  if (t >= 1.8 && t < 2.5) return { level: "ok", en: "a touch quick", zh: "略快" };
   if (t > 3.6 && t <= 4.5) return { level: "ok", en: "a touch slow", zh: "略慢" };
-  if (t < 2.0) return { level: "work", en: "rushed", zh: "偏急" };
+  if (t < 1.8) return { level: "work", en: "rushed", zh: "偏急" };
   return { level: "work", en: "very slow", zh: "偏慢" };
 }
 

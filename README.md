@@ -52,6 +52,22 @@ good at, flags only faults that cost you a strike, and says what one camera can'
 - **AI coaching (optional, off by default)** — turns the numbers on the page
   into one coaching read written by Claude. See Privacy below
 
+## How close the tempo is
+`lib/timing.test.ts` films three drawn swings of known timing (2.4, 2.5 and 3.1 to 1) forty-eight
+ways: standing still for half a second or two seconds first, with a steady tracker and a shaking
+one, and with the shutter starting at different moments. Distance from the true ratio:
+
+| | Average | Worst |
+|---|---|---|
+| Video, 24 frames a second | 0.06 | 0.12 |
+| Video, 30 frames a second | 0.03 | 0.13 |
+| Video, 60 frames a second | 0.05 | 0.16 |
+| Live camera, 15 frames a second | 0.09 | 0.17 |
+| Live camera, 30 frames a second | 0.02 | 0.15 |
+
+This tests the timing, not the pose engine, and the swings are drawings. How far a real person on
+a real phone lands from the truth has not been measured.
+
 ## Privacy
 Your video, images and pose landmarks never leave the device, and the Swing
 Library stores only derived numbers and stills locally. The one exception is
@@ -68,7 +84,7 @@ large line, open sections on one left edge, no card boxes. Rules to keep:
   every tracked moment, evenly spaced in time, so wide gaps are speed. It is only ever drawn
   from tracked positions. When the club can't be traced the lines are the arms, and it says so.
 - **The camera's club is pretend, and says so.** Nobody is holding one, so it carries straight on
-  from the forearms, steadied between camera frames. It never feeds a finding.
+  from the arms, steadied between camera frames. It never feeds a finding.
 - **Say the finding first.** "You slide off the ball.", then the drill, then the evidence.
   With no fault the tempo is the headline; on a rough track it is "Too rough to call."
 - **Orange means the strike or the live point.** It is a line or a fill, never text.

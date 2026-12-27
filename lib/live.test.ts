@@ -67,3 +67,23 @@ describe("Catcher", () => {
     expect(got.at(-1)!.cue).not.toBe("swinging");
   });
 });
+
+describe("the pretend club", () => {
+  // Which way it turns is knowable even when the frames are far apart.
+  it.each([12, 15, 20, 30])("goes back one way and through the other at %i frames a second", (fps) => {
+    for (const i of [0, 1, 2]) {
+      const { analysis, track } = film(i, fps).caught[0];
+      const p = makePlate(analysis, track, "pretend")!;
+      const turn = (part: string) => {
+        const a = p.flashes.filter((f) => f.part === part).map(({ line: [h, tip] }) => Math.atan2(tip[1] - h[1], tip[0] - h[0]));
+        const steps = a.slice(1).map((x, k) => Math.atan2(Math.sin(x - a[k]), Math.cos(x - a[k])));
+        return { sum: steps.reduce((m, x) => m + x, 0), wrong: (s: number) => steps.filter((x) => x * s < -0.02).length };
+      };
+      const back = turn("back");
+      const down = turn("down");
+      expect(Math.abs(back.sum)).toBeGreaterThan(1.5);
+      expect(back.sum * down.sum).toBeLessThan(0);
+      expect(back.wrong(Math.sign(back.sum)) + down.wrong(Math.sign(down.sum))).toBeLessThan(4);
+    }
+  });
+});

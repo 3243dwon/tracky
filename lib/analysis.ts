@@ -2,6 +2,9 @@
 // (swing_phases.py detect_phases + analyze.py analyze/flag_faults/watch_notes).
 // All math runs on normalized MediaPipe Pose landmarks (x,y in 0..1).
 
+import { gradeTempo } from "./grade";
+import { placeTurns, type Turns } from "./timing";
+
 export type LM = { x: number; y: number; z?: number; visibility?: number };
 export type Frame = LM[] | null;
 
@@ -36,6 +39,7 @@ export type Metrics = {
 // measured out-to-in path. It is always framed as THEIR report meeting what we
 // MEASURED, never as the camera reading the clubface.
 // `say` is the fault as you would say it out loud: the headline over the swing.
+export const SWAY = "Excess lateral sway · 横向晃动过大";
 export type Fault = { title: string; mishit: string; detail: string; fix: string; focus: string; reported?: string; say?: string };
 
 // Hand (mid-wrist) speed over the swing, in body-heights per second.
@@ -228,7 +232,7 @@ export function flagFaults(m: Metrics): Fault[] {
   const swayFired = m.headSwayPct > 15 || (m.view === "face-on" && Math.abs(m.hipSwayBackPct) > 18);
   if (swayFired)
     f.push({
-      title: "Excess lateral sway · 横向晃动过大",
+      title: SWAY,
       say: "You slide off the ball. · 你滑离了球。",
       mishit: "The bottom of your swing slides with you, so the club meets the ground somewhere new each time. That is your fat one, then your thin one. 挥杆的最低点跟着你平移，每次触地的位置都不一样。打肥和打薄就是这么来的。",
       detail: m.view === "face-on"
@@ -246,7 +250,7 @@ export function flagFaults(m: Metrics): Fault[] {
       fix: "Pick a height for your chest at address and keep it there until the ball has gone. 瞄球时记住胸口的高度，球飞走之前都别变。",
       focus: "strike consistency",
     });
-  if (!Number.isNaN(m.tempoRatio) && m.tempoRatio < 1.8)
+  if (gradeTempo(m.tempoRatio)?.en === "rushed")
     f.push({
       title: "Rushed transition · 过渡太急（抢节奏）",
       say: "You rush the top. · 你在顶点太急。",
@@ -520,20 +524,47 @@ export function squared(frames: Frame[], aspect: number): Frame[] {
   return frames.map((f) => f && f.map((p) => ({ ...p, x: p.x * aspect, ...(p.z === undefined ? null : { z: p.z * aspect }) })));
 }
 
-export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect = 1, found?: Phases): Analysis {
+/** The key frames, moved off standing still and refined against the raw hands. */
+function findTurns(frames: Frame[], ts: number[]): { phases: Phases; times: Turns } {
+  const rough = detectPhases(frames);
+  const hands = frames.map((f, i) => ({
+    t: ts[i],
+    x: f ? (f[L_WRIST].x + f[R_WRIST].x) / 2 : NaN,
+    y: f ? (f[L_WRIST].y + f[R_WRIST].y) / 2 : NaN,
+  }));
+  // Five-frame smoothing rounds a fast turn off to one side; the real one is a frame or two away.
+  const around = (i: number, sign: number) => {
+    let best = i;
+    for (let j = Math.max(1, i - 2); j <= Math.min(frames.length - 1, i + 2); j++)
+      if (frames[j] && (!frames[best] || sign * hands[j].y > sign * hands[best].y)) best = j;
+    return best;
+  };
+  const top = around(rough.top, -1);
+  const impact = around(rough.impact, 1);
+  if (!(rough.address < top && top < impact && impact <= rough.finish))
+    return { phases: rough, times: { address: ts[rough.address], top: ts[rough.top], impact: ts[rough.impact] } };
+  const times = placeTurns(hands, { address: rough.address, top, impact }, bodyHeight(nearest(frames, rough.address)));
+  let address = 0;
+  for (let i = 0; i < top; i++) if (Math.abs(ts[i] - times.address) < Math.abs(ts[address] - times.address)) address = i;
+  return { phases: { address, top, impact, finish: rough.finish }, times };
+}
+
+export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect = 1, found?: { phases: Phases; times: Turns }): Analysis {
   const frames = squared(raw, aspect);
   const det = frames.filter(Boolean).length;
-  const phases = found ?? detectPhases(frames);
   const ts = times && times.length === frames.length ? times : frames.map((_, i) => i / fps);
+  const { phases, times: at } = found ?? findTurns(frames, ts);
   const metrics = computeMetrics(frames, phases, fps);
+  // Timed by the clock, between frames, and not by counting frames.
+  metrics.backswingS = at.top - at.address;
+  metrics.downswingS = at.impact - at.top;
+  metrics.tempoRatio = metrics.downswingS > 0 ? metrics.backswingS / metrics.downswingS : NaN;
   const speed = computeSpeed(frames, ts, phases);
   const { sequence, xfactor } = computeSequence(frames, ts, phases, speed);
   return {
     phases,
     times: {
-      address: ts[phases.address],
-      top: ts[phases.top],
-      impact: ts[phases.impact],
+      ...at,
       finish: ts[phases.finish],
     },
     metrics,
