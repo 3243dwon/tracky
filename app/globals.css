@@ -89,24 +89,95 @@ nav { display: flex; align-items: center; justify-content: space-between; gap: 1
 .finding .big { max-width: 11em; }
 .finding .lead { margin-top: 20px; }
 .finding .row { margin-top: 24px; gap: 12px; }
-/* the first screen of a phone: the swing, its play button and the way in, before the words */
-@media (max-width: 959px) {
-  .first { display: flex; flex-direction: column; }
-  .first .finding, .first .plate { display: contents; }
-  .first .big { padding-top: 20px; }
-  .first .plate > * { order: 1; }
-  .first .plate > svg { margin-top: 12px; max-height: min(40svh, 480px); }
-  .first .readout { min-height: 21px; margin-top: 4px; font-size: 13px; }
-  .first .scrub { margin-top: 4px; }
-  .first .finding .row { order: 2; margin-top: 12px; }
-  .first .lead { order: 3; margin-top: 24px; }
-  .first .finding .note { order: 4; }
-  .first .plate .note { order: 5; margin-top: 12px; }
-}
 
 /* words rise 0.32em, 60ms apart */
 .word { display: inline-block; animation: word 0.48s var(--rise) both; animation-delay: calc(var(--i) * 60ms); }
 @keyframes word { from { opacity: 0; transform: translateY(0.32em); } }
+
+/* ---------- the opening: one swing, held still, with the scroll as its clock ---------- */
+.film { height: 720svh; }
+.stick { position: sticky; top: 0; height: 100svh; min-height: 320px; overflow: clip; isolation: isolate; }
+.stick > canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.5s var(--land); }
+.film.ready .stick > canvas { opacity: 1; }
+.flood { position: absolute; inset: 0; background: var(--mark); clip-path: circle(0); }
+.flood.off { background: var(--ground); }
+.stick > .head { position: relative; z-index: 4; }
+.beat { position: absolute; left: var(--gutter); width: min(46vw, 620px); top: 50%; will-change: transform, opacity; }
+.beat:not(.open) { opacity: 0; visibility: hidden; }
+.beat.finding { padding-top: 0; }
+.beat > * { position: relative; z-index: 3; }
+.beat { translate: 0 -54%; z-index: 3; }
+.beat .big { font-size: clamp(40px, min(7.4vw, 15svh), 124px); line-height: 0.92; }
+.beat .lead { margin-top: 24px; max-width: 34ch; }
+.beat .row { margin-top: 28px; gap: 12px; }
+.beat .note { margin-top: 16px; }
+.gauge { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; opacity: 0; pointer-events: none; }
+.gauge path { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.gauge text { font-size: clamp(28px, 3.4vw, 52px); font-weight: 700; letter-spacing: -0.03em; text-anchor: middle; fill: var(--ink); }
+/* a ruler of the whole swing, one tick every thirtieth of a second */
+.tape { position: absolute; z-index: 4; left: var(--gutter); right: var(--gutter); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; align-items: flex-start; gap: 24px; }
+.tape p { flex: none; width: 4.2em; font-size: 20px; line-height: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.tape > div { position: relative; flex: 1; height: 56px; }
+.tape svg { position: absolute; inset: 0 0 auto; width: 100%; height: 12px; overflow: visible; }
+.tape path { stroke: var(--ink); stroke-width: 1; opacity: 0.35; vector-effect: non-scaling-stroke; }
+.tape i { position: absolute; inset: 0 0 auto; height: 3px; background: var(--ink); transform-origin: 0 0; }
+.tape button { position: absolute; top: 12px; min-height: 44px; min-width: 44px; font-size: 14px; line-height: 21px; font-weight: 600; transform: translateX(-50%); }
+.tape button:first-of-type { transform: none; text-align: start; }
+.tape button:last-of-type { transform: translateX(-100%); text-align: end; }
+@media (hover: hover) { .tape button:hover { text-decoration: underline; text-underline-offset: 4px; } }
+/* a phone on its side */
+@media (max-height: 480px) {
+  .beat .big { font-size: 13svh; }
+  .beat .lead { margin-top: 10px; font-size: 16px; line-height: 22px; }
+  .beat .row { margin-top: 14px; }
+  .beat .note { margin-top: 6px; }
+  .beat.finding .note { display: none; }
+}
+@media (max-width: 959px) and (max-aspect-ratio: 11/10) {
+  .film { height: 620svh; }
+  .beat { top: 84px; translate: none; right: var(--gutter); width: auto; }
+  .beat .big { font-size: clamp(44px, 13.4vw, 92px); }
+  .beat .lead { margin-top: 14px; font-size: 16px; line-height: 23px; max-width: 40ch; }
+  .beat:is(.open, .finding) { bottom: 20px; display: flex; flex-direction: column; align-items: flex-start; }
+  .beat.finding { bottom: 84px; }
+  .beat.finding .lead { margin-top: auto; }
+  .beat .more { display: none; }
+  .beat.finding > :not(.big) { opacity: var(--ghost, 0); }
+  .beat.open .row { order: 1; margin-top: 10px; flex-wrap: nowrap; gap: 8px; width: 100%; }
+  .beat.open .btn { padding-inline: 12px; font-size: 15px; flex: auto; }
+  .beat.open .textbtn { display: none; }
+  .beat.open .note { margin-top: auto; }
+  .beat.finding .row { margin-top: 16px; }
+  .beat.finding .note { margin-top: 8px; }
+  .tape { gap: 12px; }
+  .tape p { width: 3.4em; font-size: 16px; }
+  .tape button { font-size: 12px; }
+}
+@media (max-width: 959px) and (max-aspect-ratio: 11/10) and (max-height: 620px) { .beat.finding .note { display: none; } }
+.film.flat { height: auto; }
+.film.flat .stick { position: static; height: auto; min-height: 0; }
+.film.flat :is(.stick > canvas, .flood, .gauge, .tape, .beat:not(.open)) { display: none; }
+.film.flat .beat .note { display: none; }
+.film.flat .beat { position: static; translate: none; width: auto; padding-inline: var(--gutter); }
+.flatly { padding-inline: var(--gutter); }
+.front h2:not(.big) { font-size: clamp(32px, 3.4vw, 48px); line-height: 1.05; letter-spacing: -0.03em; }
+.trust dl { margin-top: 24px; }
+.trust dl > div { border-top: 1px solid var(--line); padding-block: clamp(20px, 3vw, 40px); }
+.trust dt { font-size: clamp(52px, 10.4vw, 168px); line-height: 1; font-weight: 700; letter-spacing: -0.045em; margin-left: -0.04em; }
+.trust div:nth-child(2) dt { color: var(--ground); -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; }
+.trust div:nth-child(3) dt { color: var(--ground); -webkit-text-stroke: 1.5px #6d8676; paint-order: stroke fill; }
+.trust dd { margin-top: 12px; max-width: 46ch; }
+@media (min-width: 960px) {
+  .trust dl > div { display: grid; grid-template-columns: 1fr minmax(0, 22em); gap: 48px; align-items: end; }
+  .trust dt { font-size: clamp(80px, 8.6vw, 136px); }
+  .trust dd { margin: 0 0 0.6em; }
+}
+@media (min-width: 960px) { .front .steps { gap: 56px; margin-top: 48px; } }
+/* the way out: the same orange, once more */
+.turn { margin-top: var(--gap); padding: clamp(72px, 14vh, 160px) var(--gutter); background: var(--mark); }
+.turn .big { font-size: clamp(72px, 17vw, 260px); line-height: 0.86; }
+.turn .lead { margin-top: 32px; max-width: 40ch; }
+.turn .row { margin-top: 28px; gap: 12px; }
 
 /* A light trail of tip positions behind one solid, articulated golfer. */
 .plate { padding-top: 24px; }

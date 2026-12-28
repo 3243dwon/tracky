@@ -12,10 +12,9 @@ import { coachReady } from "@/lib/coach-ticket.client";
 import { headline, refreshWords } from "@/lib/verdict";
 import { BigLine } from "./BigLine";
 import { useLang } from "./Lang";
-import Section from "./Section";
 import Filming from "./Filming";
 import Plate from "./Plate";
-import Shift from "./Shift";
+import Stage from "./Stage";
 
 type Body = Pick<Extraction, "frames" | "times" | "width" | "height">;
 type Last = { meta: SavedMeta; analysis: Analysis; club: ClubAnalysis | null; body: Body };
@@ -69,10 +68,10 @@ export default function Home({
   }, []);
 
   // Until the library answers, this is the page a first visitor gets, so it is also the HTML.
-  let line = t("It's over in 1.2\u00a0seconds.", "一杆只有 1.2 秒。");
+  let line = "";
   let lead = t(
-    "Too fast to feel, too fast to see. Swing at your camera and see it held still, or film a real one and Tracky finds the one thing to fix.",
-    "高尔夫挥杆快到感觉不到，也看不清。对着镜头挥一杆，就能看到它定格。拍一段真正的击球，Tracky 帮你找出最该改的一件事。"
+    "Film your golf swing, see it held still, and find the one thing to fix.",
+    "拍下你的挥杆，让它定格，找出最该改的一件事。"
   );
   let drill: string | null = null;
   if (last) {
@@ -84,53 +83,112 @@ export default function Home({
     lead = t(`Your last swing, ${daysAgo(last.meta.createdAt).en}.`, `你的上一杆，${daysAgo(last.meta.createdAt).zh}。`);
     if (faults[0] && !low) drill = split(faults[0].fix);
   }
+  const fault = SAMPLE.faults[0];
+  const [back, down, tempo] = [SAMPLE.metrics.backswingS.toFixed(2), SAMPLE.metrics.downswingS.toFixed(2), SAMPLE.metrics.tempoRatio.toFixed(1)];
   const before = (metas ?? []).slice(last ? 1 : 0, 5);
 
   return (
     <>
-      <div className="head hero first">
-        {nav}
-        <div className="finding">
-          <BigLine text={line} />
-          <p className="lead">
-            {lead} {drill && <b>{drill}</b>}
-          </p>
-          <div className="row">
-            {last ? (
+      <Stage
+        nav={nav}
+        sway={`${SAMPLE.metrics.headSwayPct.toFixed(0)}%`}
+        fallback={<Plate sample analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} note={t("This swing is made up. Yours goes here.", "这一杆是编出来的，之后换成你的。")} />}
+        beats={[
+          {
+            id: "open",
+            body: (
               <>
-                <button className="btn" onClick={onPick}>
-                  {t("Read a new swing", "分析新的一杆")}
-                </button>
-                <button className="btn quiet" onClick={() => onOpen(last.meta)}>
-                  {t("Open the last one", "打开上一杆")}
-                </button>
-                <button className="textbtn" onClick={onCamera}>
-                  {t("Swing at your camera", "对着摄像头挥杆")}
-                </button>
+                <BigLine text={t("It's over in 1.2\u00a0seconds.", "一杆只有 1.2 秒。")} />
+                <p className="lead">
+                  {last ? (
+                    <>
+                      {lead} <b>{line}</b> {drill}
+                    </>
+                  ) : (
+                    lead
+                  )}
+                </p>
+                <div className="row">
+                  {last ? (
+                    <>
+                      <button className="btn" onClick={onPick}>
+                        {t("Read a new swing", "分析新的一杆")}
+                      </button>
+                      <button className="btn quiet" onClick={() => onOpen(last.meta)}>
+                        {t("Open the last one", "打开上一杆")}
+                      </button>
+                      <button className="textbtn" onClick={onCamera}>
+                        {t("Swing at your camera", "对着摄像头挥杆")}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="btn" onClick={onCamera}>
+                        {t("Swing at your camera", "对着摄像头挥杆")}
+                      </button>
+                      <button className="btn quiet" onClick={onPick}>
+                        {t("Read a video", "分析视频")}
+                      </button>
+                    </>
+                  )}
+                </div>
+                <p className="note">{t("Scroll to see it again, slowly.", "往下滑，慢慢再看一遍。")}</p>
               </>
-            ) : (
+            ),
+          },
+          {
+            id: "back",
+            body: (
               <>
-                <button className="btn" onClick={onCamera}>
-                  {t("Swing at your camera", "对着摄像头挥杆")}
-                </button>
-                <button className="btn quiet" onClick={onPick}>
-                  {t("Read a video", "分析视频")}
-                </button>
-                <button className="textbtn" onClick={onSample}>
-                  {t("See a sample", "先看示例")}
-                </button>
+                <h2 className="big">{t(`${back} seconds going back.`, `上杆 ${back} 秒。`)}</h2>
+                <p className="lead">{t("One line for every sixtieth of a second. Close together means slow.", "每一条线是六十分之一秒。线越密，动作越慢。")}</p>
               </>
-            )}
-          </div>
-          {!last && <p className="note">{t("No club needed. Your video stays in your browser.", "不需要球杆。全程在浏览器里运行，拍到的画面绝不上传。")}</p>}
-        </div>
-        {last ? (
-          <Plate key={last.meta.id} analysis={last.analysis} track={last.body} club={last.club} />
-        ) : (
-          <Plate key="sample" sample analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} note={t("This swing is made up. Yours goes here.", "这一杆是编出来的，之后换成你的。")} />
-        )}
-      </div>
-      <main>
+            ),
+          },
+          {
+            id: "down",
+            body: (
+              <>
+                <h2 className="big">{t(`${down} coming down.`, `下杆 ${down} 秒。`)}</h2>
+                <p className="lead">
+                  {t(`Wide apart means fast. That is a tempo of ${tempo} to 1, and good players sit near 3.`, `线越疏，动作越快。这一杆的节奏是 ${tempo} 比 1，好手接近 3。`)}
+                </p>
+              </>
+            ),
+          },
+          {
+            id: "strike",
+            body: (
+              <>
+                <h2 className="big">{t("And the ball is gone.", "球已经飞走了。")}</h2>
+                <p className="lead">{t("The club touches it for about half a thousandth of a second.", "杆面碰到球的时间，大约只有千分之零点五秒。")}
+                  <span className="more">{t(" Nobody feels what happened. So look.", "没有人感觉得到，所以要用看的。")}</span></p>
+              </>
+            ),
+          },
+          {
+            id: "finding",
+            body: (
+              <>
+                <h2 className="big">{fault ? bi(headline(SAMPLE, fault)) : null}</h2>
+                <p className="lead">
+                  <span className="more">{t("Tracky measures all of it, and starts with one thing. ", "Tracky 会量完整个挥杆，先说最要紧的一件。")}</span>
+                  {t("Here the head moved ", "这里头部移动了身高的 ")}
+                  <b>{SAMPLE.metrics.headSwayPct.toFixed(0)}%</b>
+                  {t(" of body height.", "。")} <span className="more">{t("Then it gives you a drill.", "然后给你一个练法。")}</span>
+                </p>
+                <div className="row">
+                  <button className="btn" onClick={onSample}>
+                    {t("Open this reading", "打开这份分析")}
+                  </button>
+                </div>
+                <p className="note">{t("This swing is made up. Yours goes here.", "这一杆是编出来的，之后换成你的。")}</p>
+              </>
+            ),
+          },
+        ]}
+      />
+      <main className="front">
         {before.length > 0 && (
           <section className="sec">
             <h2>{t("Before that", "再之前")}</h2>
@@ -155,46 +213,40 @@ export default function Home({
             )}
           </section>
         )}
-        {!last && <OneThing onSample={onSample} />}
+        {last && (
+          <section className="sec hero">
+            <div className="finding">
+              <h2 className="big">{line}</h2>
+              <p className="lead">
+                {lead} {drill && <b>{drill}</b>}
+              </p>
+            </div>
+            <Plate key={last.meta.id} analysis={last.analysis} track={last.body} club={last.club} />
+          </section>
+        )}
         <Trust />
         <Filming analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} />
+      </main>
+      <section className="turn">
+        <h2 className="big">{t("Your turn.", "轮到你了。")}</h2>
+        <p className="lead">{t("Stand back from the camera and swing. No club needed. Then send it to a friend and see who has the better tempo.", "离镜头远一点，挥一杆，不需要球杆。再发给朋友，看谁的节奏更好。")}</p>
+        <div className="row">
+          <button className="btn" onClick={onCamera}>
+            {t("Swing at your camera", "对着摄像头挥杆")}
+          </button>
+          <button className="btn quiet" onClick={onPick}>
+            {t("Read a video", "分析视频")}
+          </button>
+        </div>
+      </section>
+      <main>
         <Foot />
       </main>
     </>
   );
 }
 
-/** What a reading looks like: the sample's own finding, measured on the sample's own body. */
-function OneThing({ onSample }: { onSample: () => void }) {
-  const { t, bi, split } = useLang();
-  const fault = SAMPLE.faults[0];
-  if (!fault) return null;
-  return (
-    <section className="sec one">
-      <Shift sample analysis={SAMPLE} track={SAMPLE_BODY} club={SAMPLE_BODY.club} />
-      <div>
-        <h2>{t("One finding comes first.", "先说最要紧的一件。")}</h2>
-        <p className="lead" style={{ marginTop: 20 }}>
-          {t("On the sample it is this: ", "这个示例是：")}
-          <b>{bi(headline(SAMPLE, fault))}</b> {split(fault.mishit)}
-        </p>
-        <p className="lead" style={{ marginTop: 16 }}>
-          {t("Then something to do about it: ", "再给一个练法：")}
-          <b>{split(fault.fix)}</b>
-        </p>
-        <p className="note" style={{ marginTop: 16 }}>
-          {t("Tempo, hand speed, sequence and club path are all there too, underneath.", "节奏、手速、发力顺序和杆头轨迹也都有，放在后面。")}
-        </p>
-        <div className="row" style={{ marginTop: 28 }}>
-          <button className="btn quiet" onClick={onSample}>
-            {t("Open the sample", "打开示例")}
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
+/** The words are as solid as the numbers: filled, outlined, hardly there. */
 function Trust() {
   const { t } = useLang();
   const rows = [
@@ -212,8 +264,9 @@ function Trust() {
     ],
   ];
   return (
-    <Section title={t("How far to trust it", "可以信到什么程度")}>
-      <dl className="plain">
+    <section className="sec trust">
+      <h2>{t("How far to trust it", "可以信到什么程度")}</h2>
+      <dl>
         {rows.map(([k, v]) => (
           <div key={k}>
             <dt>{k}</dt>
@@ -221,7 +274,7 @@ function Trust() {
           </div>
         ))}
       </dl>
-    </Section>
+    </section>
   );
 }
 

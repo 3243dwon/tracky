@@ -74,7 +74,7 @@ export function demoAnalyses(fps = 30): Analysis[] {
 // ---------- the sample's body: a golfer in three dimensions, seen from the front ----------
 // x to the target, y up, z towards the camera, in centimetres. The turn, the bend and the length
 // of every bone are worked out here, so a joint is only ever where a body could put it.
-type V = [number, number, number];
+export type V = [number, number, number];
 const KEY_T = [0, 0.3, 0.5, 0.83, 0.93, 1.03, 1.1, 1.16, 1.22, 1.3, 1.45, 1.73];
 const KEYS = {
   arm: [0, -34, -82, -148, -132, -91, -48, 4, 44, 84, 131, 158], // round the swing plane, degrees
@@ -140,12 +140,40 @@ function golfer(t: number) {
   const leg = go(ra, rh, -1);
   if (Math.hypot(...leg) > 85.9) ra = go(rh, unit(leg), 85.9);
   return {
+    spine, shoulders, hips, chest, seat,
     head: go(go(chest, unit([spine[0], spine[1], spine[2] * 0.8]), 25), [0, 0, 3]),
     ls, rs, lh, rh, la, ra, hand, tip,
     le: between(ls, hand, 30, 28, [0.3, -low, 1.1 - low]),
     re: between(rs, hand, 30, 28, [-0.3 * low, -low, 1.2 - low]),
     lk: between(lh, la, 43, 43, [0.5, 0, 1]),
     rk: between(rh, ra, 43, 43, [heel * 0.05 - 0.4, 0, 1]),
+  };
+}
+
+/** How far the body has slid off the ball at each height: the head by what the sample measures, the hips by theirs. */
+function slide(k: number, t: number): (y: number) => number {
+  const off = Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, t < 0.83 ? t / 0.83 : (1.4 - t) / 0.57)));
+  return (y) => {
+    const [hip, top] = [HIP_SLIDE[k] * Math.min(1, Math.max(0, (y - 7) / 86)), Math.max(0, (Math.min(y, 164) - 93) / 71)];
+    return off * (hip + (SLIDE[k] - hip) * top);
+  };
+}
+
+/** When the first sample sets off, turns, strikes and stops, on the clock that `pose` keeps. */
+export const POSE = { top: BACK[0], impact: BACK[0] + DOWN[0], finish: BACK[0] + DOWN[0] + THROUGH };
+
+/** The first sample's joints in three dimensions, `t` seconds after setting off: the body that `demoBody` flattens. */
+export function pose(t: number) {
+  const g = golfer(t);
+  const away = slide(0, t);
+  const at = (v: V): V => [v[0] - away(v[1]), v[1], v[2]];
+  const hand = at(g.hand);
+  return {
+    ...g, hand,
+    tip: [g.tip[0] + hand[0] - g.hand[0], g.tip[1], g.tip[2]] as V, // the club goes with the hands, whole
+    head: at(g.head), chest: at(g.chest), seat: at(g.seat), ls: at(g.ls), rs: at(g.rs), lh: at(g.lh), rh: at(g.rh),
+    le: at(g.le), re: at(g.re), lk: at(g.lk), rk: at(g.rk), la: at(g.la), ra: at(g.ra),
+    lt: [37, 3, 12] as V, rt: [-37, 3, 14] as V,
   };
 }
 
@@ -182,12 +210,8 @@ export function demoBody(k: number, fps = 30): { frames: Frame[]; width: number;
     const t =
       real < BACK[k] ? (real * 0.83) / BACK[k] : real < BACK[k] + DOWN[k] ? 0.83 + ((real - BACK[k]) * 0.33) / DOWN[k] : 1.16 + real - BACK[k] - DOWN[k];
     const g = golfer(t);
-    // The upper body slides off the ball by as much as the sample says its head does, and the hips by theirs.
-    const off = Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, t < 0.83 ? t / 0.83 : (1.4 - t) / 0.57)));
-    const seen = ([x, y]: V): [number, number] => {
-      const [hip, top] = [HIP_SLIDE[k] * Math.min(1, Math.max(0, (y - 7) / 86)), Math.max(0, (Math.min(y, 164) - 93) / 71)];
-      return [x - off * (hip + (SLIDE[k] - hip) * top), y];
-    };
+    const away = slide(k, t);
+    const seen = (v: V): [number, number] => [v[0] - away(v[1]), v[1]];
     const lm: LM[] = Array.from({ length: 33 }, () => norm(...seen(g.head)));
     const put = (at: number[], v: V) => at.forEach((i) => (lm[i] = norm(...seen(v))));
     put([11], g.ls);

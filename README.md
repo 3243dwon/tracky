@@ -12,9 +12,12 @@ Formerly `swing-cv-web`; the web sibling of
 the Python `swing-cv` tool. Honest by design: it measures what 2D pose is
 good at, flags only faults that cost you a strike, and says what one camera can't see.
 
-![The opening screen: a drawn golfer with the club coming down on the ball, inside the path of the clubhead, one dot for every 1/60 second](app/opengraph-image.png)
+![The opening screen: a golfer at the finish of a swing, inside the sheet the club swept through the air, orange where it met the ball](app/opengraph-image.png)
 
 ## Features
+- **An opening you scroll through**: the front page is one swing in 3D, with the scroll as its
+  clock. The club sweeps a sheet through the air with a line every 1/60 second, the screen fills
+  with orange at the strike, and the golfer goes back to the top to show the one thing to fix
 - **Swing at your camera** (`#camera`): no club and no video needed. It draws you as a figure,
   notices when you settle and swing, times it, and hands back your own multi-flash picture to
   save or share. Camera frames are read and dropped; only the figure is kept, and only until
@@ -99,7 +102,12 @@ large line, open sections on one left edge, no card boxes. Rules to keep:
 - **The golfer comes first, and the swing is a path around them** (`lib/figure.ts`, `lib/plate.ts`):
   one dot where the clubhead was at every tracked moment, so wide gaps are speed, with short dark
   marks on the way down. When the club can't be traced the dots are the hands, and it says so.
-- **It rests just before the strike**, with the club coming down. Nothing plays backwards.
+- **The front page is the same swing in 3D** (`lib/stage.ts` for the shapes and the scroll,
+  `lib/paint.ts` for WebGL2, `components/Stage.tsx` for the page). The body is the sample's own
+  joints, so the 17% it shows is the sample's 17%. It draws only while something moves, gets
+  coarser on a machine that can't keep up and sharp again when it stops, and hands over to the
+  flat picture where there is no WebGL2. With reduced motion the page cuts instead of gliding.
+- **It rests just before the strike**, with the club coming down, everywhere but the front page.
 - **The camera's club is pretend, and says so.** Nobody is holding one, so it carries straight on
   from the arms, steadied between camera frames. It never feeds a finding.
 - **Say the finding first.** "You slide off the ball.", then the drill, then the evidence.
