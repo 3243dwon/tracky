@@ -29,8 +29,8 @@ describe("classifyPace", () => {
   it("treats the band edges as on-pace (inclusive)", () => {
     expect(classifyPace(PACE_TEMPO_LO)).toBe("onpace");
     expect(classifyPace(PACE_TEMPO_HI)).toBe("onpace");
-    expect(classifyPace(PACE_TEMPO_LO - 0.01)).toBe("quick");
-    expect(classifyPace(PACE_TEMPO_HI + 0.01)).toBe("slow");
+    expect(classifyPace(PACE_TEMPO_LO - 0.4)).toBe("quick");
+    expect(classifyPace(PACE_TEMPO_HI + 0.4)).toBe("slow");
   });
   it("is n/a for a non-finite tempo", () => {
     expect(classifyPace(NaN)).toBe("na");

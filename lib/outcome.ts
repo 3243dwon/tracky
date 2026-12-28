@@ -83,6 +83,9 @@ const noLowFlightNote =
 
 function noPathNote(o: Outcome): string {
   const n = NAME[o];
+  // Over the top gives slices and pulls. Its absence says nothing about a hook or a push.
+  if (o === "hook" || o === "push")
+    return `You said ${n.en}. That usually comes from the opposite path to the one we look for, or from the clubface, which one camera can't see. So nothing on this page explains it, and the drill stays as it is. 你说是${n.zh}。它通常来自和我们检测的相反的路径，或者来自杆面，单摄像头看不到。所以这一页解释不了它，练习也不变。`;
   return `You said ${n.en}, but we didn't measure an over-the-top path on this swing. The clubface does the rest, and one camera can't see it. Film from behind for a better look at the path. 你说是${n.zh}，但这一杆没量到过顶的路径。其余取决于杆面，单摄像头看不到。从后方拍，路径会更清楚。`;
 }
 
@@ -100,6 +103,9 @@ function lowConfNote(o: Outcome): string {
   const n = NAME[o];
   return `You said ${n.en}. This track isn't clean enough to say why. Film again. 你说是${n.zh}。这段追踪不够干净，说不出原因，请重拍。`;
 }
+
+const flushNote =
+  "You said flush. One good strike doesn't clear what we measured, but it means there is no hurry. See if it holds over a few more. 你说这一杆很扎实。一次打好不代表上面的测量不算数，但也不用急着改。再多打几杆，看看能不能保持。";
 
 export type OutcomeResult = { faults: Fault[]; note: string | null };
 
@@ -120,7 +126,7 @@ export function applyOutcome(
 ): OutcomeResult {
   if (!outcome) return { faults, note: null };
   if (lowConf) return { faults, note: lowConfNote(outcome) };
-  if (outcome === "flush") return { faults, note: null };
+  if (outcome === "flush") return { faults, note: flushNote };
 
   const pathFault = faults.find((f) => f.focus === PATH_FOCUS) ?? null;
   const strikeFault = faults.find((f) => f.focus === STRIKE_FOCUS) ?? null;

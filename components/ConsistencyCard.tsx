@@ -1,8 +1,10 @@
 "use client";
 
 import type { Analysis } from "@/lib/analysis";
+import type { SwingResult } from "@/lib/swing";
 import { bhToMph } from "@/lib/units";
 import { useLang } from "./Lang";
+import { Mini } from "./Plate";
 
 type Row = {
   en: string;
@@ -22,15 +24,21 @@ function sd(a: number[]): number {
 }
 
 export default function ConsistencyCard({
-  analyses,
+  swings,
+  numbers,
+  current,
   heightCm,
   onSelect,
 }: {
-  analyses: Analysis[];
+  swings: SwingResult[];
+  /** what each is called elsewhere on the page, counting from 1 */
+  numbers: number[];
+  current: number;
   heightCm: number;
   onSelect: (i: number) => void;
 }) {
   const { t, bi } = useLang();
+  const analyses = swings.map((s) => s.analysis);
   if (analyses.length < 2) return null;
 
   const rows: Row[] = [
@@ -60,6 +68,31 @@ export default function ConsistencyCard({
 
   return (
     <div>
+      <ol className="shots three">
+        {swings.map((s, i) => (
+          <li key={s.id}>
+            <button className={numbers[i] - 1 === current ? "shot on" : "shot"} aria-pressed={numbers[i] - 1 === current} onClick={() => onSelect(i)}>
+              <Mini analysis={s.analysis} track={s.extraction} club={s.club} />
+              <span>{t(`Swing ${numbers[i]}, ${s.analysis.metrics.tempoRatio.toFixed(1)} to 1`, `第 ${numbers[i]} 次，${s.analysis.metrics.tempoRatio.toFixed(1)} 比 1`)}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p style={{ marginTop: 24, maxWidth: "64ch" }}>
+        {!enough
+          ? t("Two swings is a difference, not a spread. Film at least three.", "两次只是差值，不是离散度。至少拍三次。")
+          : worst.cv > 0.08
+            ? t(
+                `${worst.en} changes the most from swing to swing, ±${(worst.cv * 100).toFixed(0)}% across ${analyses.length}.`,
+                `${worst.zh}波动最大，${analyses.length} 次挥杆里 ±${(worst.cv * 100).toFixed(0)}%。`
+              )
+            : t(
+                "Your swings repeat tightly on every number here. What's left is probably where this camera can't look: the strike itself.",
+                "你的挥杆在这些数字上都很稳。剩下的差别多半在镜头看不到的地方：触球本身。"
+              )}
+      </p>
+      <details className="alone">
+        <summary>{t("Every number, side by side", "所有数字对照")}</summary>
       <div className="tablewrap">
         <table className="ctable">
           <thead>
@@ -68,7 +101,7 @@ export default function ConsistencyCard({
               {analyses.map((_, i) => (
                 <th key={i}>
                   <button onClick={() => onSelect(i)}>
-                    {i + 1}
+                    {numbers[i]}
                   </button>
                 </th>
               ))}
@@ -93,20 +126,7 @@ export default function ConsistencyCard({
           </tbody>
         </table>
       </div>
-
-      <p style={{ marginTop: 24, maxWidth: "64ch" }}>
-        {!enough
-          ? t("Two swings is a difference, not a spread. Film at least three.", "两次只是差值，不是离散度。至少拍三次。")
-          : worst.cv > 0.08
-            ? t(
-                `${worst.en} moves the most, ±${(worst.cv * 100).toFixed(0)}% across ${analyses.length} swings. Steady that one first.`,
-                `${worst.zh}波动最大，${analyses.length} 次挥杆里 ±${(worst.cv * 100).toFixed(0)}%。先把它练稳。`
-              )
-            : t(
-                "Your swings repeat tightly on every number here. What's left is probably where this camera can't look: the strike itself.",
-                "你的挥杆在这些数字上都很稳。剩下的差别多半在镜头看不到的地方：触球本身。"
-              )}
-      </p>
+      </details>
     </div>
   );
 }

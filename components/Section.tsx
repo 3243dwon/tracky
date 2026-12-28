@@ -3,10 +3,12 @@
 export default function Section({
   title,
   lead,
+  aside,
   children,
 }: {
   title: React.ReactNode;
   lead?: React.ReactNode;
+  aside?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
@@ -14,6 +16,7 @@ export default function Section({
       <div className="sechead">
         <h2>{title}</h2>
         {lead && <p className="note">{lead}</p>}
+        {aside}
       </div>
       {children && <div>{children}</div>}
     </section>

@@ -18,6 +18,14 @@ import type { Bi } from "@/lib/lang";
 import { useLang } from "./Lang";
 import { BigLine } from "./BigLine";
 import Progress from "./Progress";
+import { Mini } from "./Plate";
+import { demoAnalyses, demoBody } from "@/lib/demo";
+
+/** The shape of three swings, standing in the empty places. */
+const PLACES = demoAnalyses().map((analysis, i) => {
+  const b = demoBody(i);
+  return { analysis, club: b.club, track: { ...b, times: b.frames.map((_, k) => k / 30) } };
+});
 
 const SORTS: { key: SortKey; en: string; zh: string }[] = [
   { key: "newest", en: "Newest", zh: "最新" },
@@ -36,11 +44,13 @@ export default function Library({
   onReopen,
   onCompare,
   onNew,
+  onSample,
   nav,
 }: {
   onReopen: (m: SavedMeta) => void;
   onCompare: (a: SavedMeta, b: SavedMeta) => void;
   onNew: () => void;
+  onSample: () => void;
   nav: React.ReactNode;
 }) {
   const { t, bi } = useLang();
@@ -171,6 +181,11 @@ export default function Library({
             <button className="btn quiet" onClick={() => importRef.current?.click()}>
               {t("Import", "导入")}
             </button>
+            {!n && loaded && (
+              <button className="textbtn" onClick={onSample}>
+                {t("See a sample", "先看示例")}
+              </button>
+            )}
             <input ref={importRef} type="file" accept=".swing,application/json" hidden onChange={onImportFile} />
           </div>
           {msg && (
@@ -180,6 +195,14 @@ export default function Library({
           )}
         </div>
       </div>
+
+      {!n && loaded && (
+        <div className="waiting" aria-hidden="true">
+          {PLACES.map((p, i) => (
+            <Mini key={i} {...p} />
+          ))}
+        </div>
+      )}
 
       {n > 0 && (
         <main>

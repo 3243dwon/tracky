@@ -27,8 +27,9 @@ export class BiError extends Error {
 
 export function toBi(err: unknown): Bi {
   if (err instanceof BiError) return err.bi;
-  // A script or model that fails to download rejects with a bare DOM event, not an Error.
-  if (!(err instanceof Error))
+  // A script or model that fails to download rejects with a bare DOM event, or with the
+  // browser's own fetch words ("Failed to fetch", "Load failed"), which help nobody.
+  if (!(err instanceof Error) || /failed to fetch|load failed|networkerror/i.test(err.message))
     return {
       en: "The body-tracking model didn't load. Check your connection and try again.",
       zh: "姿态模型没有加载成功。请检查网络后重试。",

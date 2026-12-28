@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Fault } from "@/lib/analysis";
+import { SWAY, type Fault } from "@/lib/analysis";
 import type { Hand } from "@/lib/club";
 import { clubFault } from "@/lib/club";
 import { readMetrics, type Grade } from "@/lib/grade";
@@ -11,21 +11,23 @@ import type { Bi } from "@/lib/lang";
 import type { SwingResult } from "@/lib/swing";
 import { headline } from "@/lib/verdict";
 import ClubCard from "./ClubCard";
+import { coachReady } from "@/lib/coach-ticket.client";
 import CoachCard from "./CoachCard";
 import ConsistencyCard from "./ConsistencyCard";
-import Fig from "./Fig";
+import { FigButton } from "./Fig";
 import Glossary from "./Glossary";
 import { Foot } from "./Home";
 import { useLang } from "./Lang";
 import PaceCard from "./PaceCard";
 import PlaneCard from "./PlaneCard";
 import Player from "./Player";
+import Shift from "./Shift";
 import Section, { Fold } from "./Section";
 import SequenceCard from "./SequenceCard";
 import { BigLine, PHASE_NAME } from "./BigLine";
 import SpeedChart from "./SpeedChart";
 import StillPlayer from "./StillPlayer";
-import Plate from "./Plate";
+import Plate, { type Mark } from "./Plate";
 
 const CLUBS: { key: Club; en: string; zh: string }[] = [
   { key: "driver", en: "Driver", zh: "木杆" },
@@ -89,6 +91,8 @@ export default function Results({
 }) {
   const { t, bi, split } = useLang();
   const [seekSig, setSeekSig] = useState<{ t: number; n: number } | null>(null);
+  const [pin, setPin] = useState<Mark | null>(null); // tapped, so it stays
+  const [over, setOver] = useState<Mark | null>(null);
   const cur = swings[sel];
   const a = cur.analysis;
   const m = a.metrics;
@@ -118,15 +122,25 @@ export default function Results({
       )
     : topFault
       ? split(topFault.mishit)
-      : t(
-          "That is your backswing against your downswing. The camera sees nothing that would cost you a strike.",
-          "这是上杆与下杆的时间比。镜头没有看到会影响触球的问题。"
-        );
+      : mread.allGood
+        ? t(
+            "That is your backswing against your downswing. The camera sees nothing that would cost you a strike.",
+            "这是上杆与下杆的时间比。镜头没有看到会影响触球的问题。"
+          )
+        : t(
+            "That is your backswing against your downswing. No real fault here, so what follows is fine tuning.",
+            "这是上杆与下杆的时间比。没有明显的毛病，下面只是微调。"
+          );
 
   // Only clean swings anchor the repeatability read: folding a shaky one into the spread
   // would contradict the caution above it.
   const reliable = swings.map((s, i) => ({ a: s.analysis, i })).filter((x) => x.a.quality.confidence !== "low");
   const excluded = swings.length - reliable.length;
+  const points = [
+    { mark: "tempo" as const, k: t("Tempo", "节奏"), v: Number.isFinite(m.tempoRatio) ? tempo : "–", unit: t("to 1", "比 1"), grade: word(mread.tempo) },
+    { mark: "sway" as const, k: t("Head sideways", "头部左右"), v: `${m.headSwayPct.toFixed(0)}%`, unit: t("of height", "身高"), grade: word(mread.sway) },
+    { mark: "lift" as const, k: t("Head up/down", "头部上下"), v: `${m.headVertPct.toFixed(0)}%`, unit: t("of height", "身高"), grade: word(mread.vert) },
+  ];
   const still = (name: string) => cur.stills.find((s) => s.name === name)?.url ?? cur.stills[0]?.url;
 
   return (
@@ -146,18 +160,44 @@ export default function Results({
         <div className="finding">
           <BigLine text={bi(headline(a, topFault))} />
           <p className="lead">{finding}</p>
+          <div className="points" role="group" aria-label={t("Show it on the body", "在身体上显示")}>
+            {points.map(({ mark, ...fig }) => (
+              <FigButton
+                key={mark}
+                {...fig}
+                on={(over ?? pin) === mark}
+                onShow={(on) => setOver(on ? mark : null)}
+                onPin={(el) => {
+                  // On a phone the picture is below the numbers, so bring both into view.
+                  const plate = el.closest(".hero")?.querySelector(".plate > svg");
+                  if (plate && plate.getBoundingClientRect().bottom > window.innerHeight) el.scrollIntoView({ block: "start", behavior: "smooth" });
+                  setOver(null);
+                  setPin((was) => (was === mark ? null : mark));
+                }}
+              />
+            ))}
+          </div>
         </div>
         <Plate
           key={cur.id}
           analysis={a}
           track={cur.extraction}
           club={club}
+          sample={cur.demo}
+          show={over ?? pin}
+          onMove={() => {
+            setOver(null);
+            setPin(null);
+          }}
           note={cur.demo ? t("This swing is made up.", "这一杆是编出来的。") : undefined}
         />
       </div>
 
       <main key={cur.id}>
-        <Section title={lowConf ? t("Film it again", "重拍一次") : t("Try this", "这样练")}>
+        <Section
+          title={lowConf ? t("Film it again", "重拍一次") : t("Try this", "这样练")}
+          aside={!lowConf && topFault?.title === SWAY && m.view === "face-on" && <Shift analysis={a} track={cur.extraction} club={club} />}
+        >
           {lowConf ? (
             <p className="drill">{t("One clean clip and the drills come back.", "拍一段干净的，练习建议就会回来。")}</p>
           ) : topFault ? (
@@ -241,7 +281,7 @@ export default function Results({
           </Section>
         )}
 
-        <Section title={t("The camera can't see the ball", "镜头看不到球")} lead={t("You can. Tell it, and the drill takes that into account.", "但你看得到。告诉它，练习建议会一起考虑。")}>
+        <Section title={t("The camera can't see the ball", "镜头看不到球")} lead={t("You can. Tell it, and it checks your answer against what it measured.", "但你看得到。告诉它，它会拿来和测量结果对照。")}>
           <div className="setup">
             <div>
               <p className="small">{t("What it did", "球怎么飞的")}</p>
@@ -287,20 +327,12 @@ export default function Results({
           </div>
         </Section>
 
-        <Section title={t("The numbers to trust", "可靠的数据")}>
-          <div className="figs three">
-            <Fig k={t("Tempo", "节奏")} v={!Number.isFinite(m.tempoRatio) ? "–" : tempo} unit={t("to 1", "比 1")} grade={word(mread.tempo)} />
-            <Fig k={t("Head, side to side", "头部左右移动")} v={`${m.headSwayPct.toFixed(0)}%`} unit={t("of height", "身高")} grade={word(mread.sway)} />
-            <Fig k={t("Head, up and down", "头部上下移动")} v={`${m.headVertPct.toFixed(0)}%`} unit={t("of height", "身高")} grade={word(mread.vert)} />
-          </div>
-        </Section>
-
         {swings.length > 1 && (
           <Section
             title={t("How well you repeat", "重复得有多稳")}
           >
             {reliable.length > 1 ? (
-              <ConsistencyCard analyses={reliable.map((x) => x.a)} heightCm={heightCm} onSelect={(j) => onSel(reliable[j].i)} />
+              <ConsistencyCard swings={reliable.map((x) => swings[x.i])} numbers={reliable.map((x) => x.i + 1)} current={sel} heightCm={heightCm} onSelect={(j) => onSel(reliable[j].i)} />
             ) : (
               <p>{t("Not enough clean swings yet. Film three or more.", "干净的挥杆还不够，请拍三次以上。")}</p>
             )}
@@ -320,12 +352,9 @@ export default function Results({
                 "这是手，不是杆头：杆身会把它放大好几倍。用它来比较你自己的挥杆。"
               )}
             >
-              <SpeedChart analysis={a} heightCm={heightCm} onHeightCm={onHeightCm} club={selClub} />
-            </Fold>
-          )}
-          {a.speed && (
-            <Fold title={t("Too fast or too slow?", "太快还是太慢？")}>
-              <PaceCard analysis={a} heightCm={heightCm} club={selClub} />
+              <SpeedChart analysis={a} heightCm={heightCm} onHeightCm={onHeightCm} />
+              <h3 style={{ margin: "32px 0 16px" }}>{t("Too fast or too slow?", "太快还是太慢？")}</h3>
+              <PaceCard analysis={a} />
             </Fold>
           )}
           {a.sequence && (
@@ -370,7 +399,7 @@ export default function Results({
           </Fold>
         </section>
 
-        {!cur.demo && <CoachCard analysis={a} mread={mread} faults={faults} club={selClub} hand={hand} outcome={outcome} />}
+        {!cur.demo && coachReady && <CoachCard analysis={a} mread={mread} faults={faults} club={selClub} hand={hand} outcome={outcome} />}
 
         {skipped.length > 0 && (
             <p className="note" style={{ marginTop: 20 }}>

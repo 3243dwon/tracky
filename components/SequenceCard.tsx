@@ -1,6 +1,6 @@
 "use client";
 
-import type { Analysis } from "@/lib/analysis";
+import { tiedPeaks, type Analysis } from "@/lib/analysis";
 import Fig from "./Fig";
 import { useLang } from "./Lang";
 import { useWidth } from "./useWidth";
@@ -93,15 +93,20 @@ export default function SequenceCard({ analysis }: { analysis: Analysis }) {
         </div>
       )}
       <p className="note" style={{ marginTop: 24 }}>
-        {seq.textbook
+        {tiedPeaks(seq.peaks)
+          ? t(
+              "Two of these peaked on the same frame, so the order is too close to call.",
+              "其中两个在同一帧达到最快，先后分不出来。"
+            )
+          : seq.textbook
           ? t("Pelvis, torso, hands: the textbook order.", "骨盆、躯干、手：教科书式的顺序。")
           : t(
               "Not the textbook order, and neither are about 75% of PGA swings. What matters is whether yours repeats.",
               "不是教科书式的顺序，约 75% 的 PGA 球员也不是。关键是你自己的顺序能不能重复。"
             )}{" "}
         {t(
-          "In the research the turn at the top doesn't separate skill levels, but the stretch does: about +19% for elite players, +13% for the rest. All of this is depth guessed from one camera. Trust the order, not the exact degrees.",
-          "研究里，顶点的角度区分不了水平，拉伸可以：高手约 +19%，其他人约 +13%。这些都来自单摄像头的深度估算，相信顺序，别较真具体度数。"
+          "In the research the turn at the top doesn't separate skill levels, but the stretch does: about +19% for elite players, +13% for the rest. All of this is depth guessed from one camera. Read it as a rough guide.",
+          "研究里，顶点的角度区分不了水平，拉伸可以：高手约 +19%，其他人约 +13%。这些都来自单摄像头的深度估算，只作粗略参考。"
         )}
       </p>
     </div>

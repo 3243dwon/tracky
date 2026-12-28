@@ -2,6 +2,9 @@
 // (swing_phases.py detect_phases + analyze.py analyze/flag_faults/watch_notes).
 // All math runs on normalized MediaPipe Pose landmarks (x,y in 0..1).
 
+import { gradeTempo } from "./grade";
+import { blind, placeTurns, type Turns } from "./timing";
+
 export type LM = { x: number; y: number; z?: number; visibility?: number };
 export type Frame = LM[] | null;
 
@@ -36,6 +39,7 @@ export type Metrics = {
 // measured out-to-in path. It is always framed as THEIR report meeting what we
 // MEASURED, never as the camera reading the clubface.
 // `say` is the fault as you would say it out loud: the headline over the swing.
+export const SWAY = "Excess lateral sway · 横向晃动过大";
 export type Fault = { title: string; mishit: string; detail: string; fix: string; focus: string; reported?: string; say?: string };
 
 // Hand (mid-wrist) speed over the swing, in body-heights per second.
@@ -169,6 +173,19 @@ export function detectPhases(frames: Frame[]): Phases {
   return { address, top, impact, finish };
 }
 
+/** The two frames, from setting up to the strike, with the head furthest apart along `axis`, in order. */
+export function headEnds(frames: Frame[], phases: Phases, axis: "x" | "y"): [number, number] | null {
+  let lo = -1;
+  let hi = -1;
+  for (let i = phases.address; i <= phases.impact; i++) {
+    const v = frames[i]?.[NOSE][axis];
+    if (v === undefined) continue;
+    if (lo < 0 || v < frames[lo]![NOSE][axis]) lo = i;
+    if (hi < 0 || v > frames[hi]![NOSE][axis]) hi = i;
+  }
+  return lo < 0 ? null : [Math.min(lo, hi), Math.max(lo, hi)];
+}
+
 export function computeMetrics(frames: Frame[], phases: Phases, fps: number): Metrics {
   const a = nearest(frames, phases.address);
   const t = nearest(frames, phases.top);
@@ -188,17 +205,12 @@ export function computeMetrics(frames: Frame[], phases: Phases, fps: number): Me
   const hipSwayBack = ((hipx(t) - hipx(a)) * tgt) / scale * 100;
   const hipSlideImpact = ((hipx(im) - hipx(a)) * tgt) / scale * 100;
 
-  const noseA = a[NOSE];
-  const dxs: number[] = [], dys: number[] = [];
-  for (let i = phases.address; i <= phases.impact; i++) {
-    const fr = frames[i];
-    if (!fr) continue;
-    dxs.push(fr[NOSE].x - noseA.x);
-    dys.push(fr[NOSE].y - noseA.y);
-  }
-  const range = (arr: number[]) => (arr.length ? Math.max(...arr) - Math.min(...arr) : 0);
-  const headSway = (range(dxs) / scale) * 100;
-  const headVert = (range(dys) / scale) * 100;
+  const travel = (axis: "x" | "y") => {
+    const e = headEnds(frames, phases, axis);
+    return e ? (Math.abs(frames[e[0]]![NOSE][axis] - frames[e[1]]![NOSE][axis]) / scale) * 100 : 0;
+  };
+  const headSway = travel("x");
+  const headVert = travel("y");
 
   const backS = (phases.top - phases.address) / fps;
   const downS = (phases.impact - phases.top) / fps;
@@ -228,7 +240,7 @@ export function flagFaults(m: Metrics): Fault[] {
   const swayFired = m.headSwayPct > 15 || (m.view === "face-on" && Math.abs(m.hipSwayBackPct) > 18);
   if (swayFired)
     f.push({
-      title: "Excess lateral sway · 横向晃动过大",
+      title: SWAY,
       say: "You slide off the ball. · 你滑离了球。",
       mishit: "The bottom of your swing slides with you, so the club meets the ground somewhere new each time. That is your fat one, then your thin one. 挥杆的最低点跟着你平移，每次触地的位置都不一样。打肥和打薄就是这么来的。",
       detail: m.view === "face-on"
@@ -246,7 +258,7 @@ export function flagFaults(m: Metrics): Fault[] {
       fix: "Pick a height for your chest at address and keep it there until the ball has gone. 瞄球时记住胸口的高度，球飞走之前都别变。",
       focus: "strike consistency",
     });
-  if (!Number.isNaN(m.tempoRatio) && m.tempoRatio < 1.8)
+  if (gradeTempo(m.tempoRatio)?.en === "rushed")
     f.push({
       title: "Rushed transition · 过渡太急（抢节奏）",
       say: "You rush the top. · 你在顶点太急。",
@@ -331,6 +343,9 @@ export function interpNaN(a: number[]): number[] {
   if (prev >= 0) for (let j = prev + 1; j < n; j++) out[j] = out[prev];
   return out;
 }
+
+/** Two parts of the body that peaked on the same frame: too close to put in order. */
+export const tiedPeaks = (peaks: SequencePeak[]) => peaks.some((p, i) => i > 0 && p.t === peaks[i - 1].t);
 
 export function computeSpeed(frames: Frame[], times: number[], phases: Phases): SpeedAnalysis | null {
   const n = frames.length;
@@ -444,7 +459,9 @@ export function computeSequence(
     { name: "torso" as const, t: times[pT], msBeforeImpact: Math.round((tImpact - times[pT]) * 1000) },
     { name: "hands" as const, t: times[pH], msBeforeImpact: Math.round((tImpact - times[pH]) * 1000) },
   ].sort((a, b) => a.t - b.t);
-  const textbook = peaks[0].name === "pelvis" && peaks[1].name === "torso" && peaks[2].name === "hands";
+  // Peaks on the same frame have no order, so a tie is never called the textbook one.
+  const textbook =
+    peaks[0].name === "pelvis" && peaks[1].name === "torso" && peaks[2].name === "hands" && !tiedPeaks(peaks);
 
   const sequence: SequenceAnalysis = { t: times.slice(), pelvis: wP, torso: wT, hands: hands.v, peaks, textbook };
 
@@ -515,20 +532,52 @@ export function squared(frames: Frame[], aspect: number): Frame[] {
   return frames.map((f) => f && f.map((p) => ({ ...p, x: p.x * aspect, ...(p.z === undefined ? null : { z: p.z * aspect }) })));
 }
 
-export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect = 1): Analysis {
+const handsOf = (frames: Frame[], ts: number[]) =>
+  frames.map((f, i) => ({
+    t: ts[i],
+    x: f ? (f[L_WRIST].x + f[R_WRIST].x) / 2 : NaN,
+    y: f ? (f[L_WRIST].y + f[R_WRIST].y) / 2 : NaN,
+  }));
+
+/** The key frames, moved off standing still and refined against the raw hands. */
+function findTurns(frames: Frame[], ts: number[]): { phases: Phases; times: Turns } {
+  const rough = detectPhases(frames);
+  const hands = handsOf(frames, ts);
+  // Five-frame smoothing rounds a fast turn off to one side; the real one is a frame or two away.
+  const around = (i: number, sign: number) => {
+    let best = i;
+    for (let j = Math.max(1, i - 2); j <= Math.min(frames.length - 1, i + 2); j++)
+      if (frames[j] && (!frames[best] || sign * hands[j].y > sign * hands[best].y)) best = j;
+    return best;
+  };
+  const top = around(rough.top, -1);
+  const impact = around(rough.impact, 1);
+  if (!(rough.address < top && top < impact && impact <= rough.finish))
+    return { phases: rough, times: { address: ts[rough.address], top: ts[rough.top], impact: ts[rough.impact] } };
+  const times = placeTurns(hands, { address: rough.address, top, impact }, bodyHeight(nearest(frames, rough.address)));
+  let address = 0;
+  for (let i = 0; i < top; i++) if (Math.abs(ts[i] - times.address) < Math.abs(ts[address] - times.address)) address = i;
+  return { phases: { address, top, impact, finish: rough.finish }, times };
+}
+
+export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect = 1, found?: { phases: Phases; times: Turns }): Analysis {
   const frames = squared(raw, aspect);
   const det = frames.filter(Boolean).length;
-  const phases = detectPhases(frames);
   const ts = times && times.length === frames.length ? times : frames.map((_, i) => i / fps);
+  const { phases, times: at } = found ?? findTurns(frames, ts);
+  const quality = swingQuality(frames, phases, fps);
+  if (quality.ok && blind(handsOf(frames, ts), at)) quality.confidence = "low";
   const metrics = computeMetrics(frames, phases, fps);
+  // Timed by the clock, between frames, and not by counting frames.
+  metrics.backswingS = at.top - at.address;
+  metrics.downswingS = at.impact - at.top;
+  metrics.tempoRatio = metrics.downswingS > 0 ? metrics.backswingS / metrics.downswingS : NaN;
   const speed = computeSpeed(frames, ts, phases);
   const { sequence, xfactor } = computeSequence(frames, ts, phases, speed);
   return {
     phases,
     times: {
-      address: ts[phases.address],
-      top: ts[phases.top],
-      impact: ts[phases.impact],
+      ...at,
       finish: ts[phases.finish],
     },
     metrics,
@@ -539,7 +588,7 @@ export function analyzeSwing(raw: Frame[], fps: number, times?: number[], aspect
     speed,
     sequence,
     xfactor,
-    quality: swingQuality(frames, phases, fps),
+    quality,
     square: true,
   };
 }
